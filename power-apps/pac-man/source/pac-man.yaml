@@ -1,0 +1,1255 @@
+Screens:
+  scrPacMOCA:
+    Properties:
+      Fill: =RGBA(15, 4, 60, 1)
+      OnVisible: |-
+        =// =====================================================================
+        // STEVE BOURDIN - PAC-MAN · MOCA EDITION — initialisation de l'écran (MOCA, décembre 2026)
+        // =====================================================================
+        // NOMS UNIQUES : toutes les variables commencent par "pm" et tous les contrôles finissent par "PM"
+        // (PM = PacMOCA).
+        // COMMENT ÇA MARCHE
+        //  - tmrJeuPM (minuteur, toutes les pmDuree ms) = la boucle de jeu : clavier, Pac-Man, pastilles,
+        //    fantômes, collisions, fruit. Toute la logique est dans tmrJeuPM.OnTimerEnd.
+        //  - Le dessin est fait par des images SVG empilées (comme des calques) :
+        //      imgLabyrinthePM (murs) > imgPastillesPM > imgEnergisantsPM > imgFruitPM > imgSpritesPM (personnages)
+        //      > imgEffetsPM (points gagnés) > imgMessagePM (READY!, PAUSE) > imgTitrePM / imgFinPM (écrans).
+        //    Chaque image est une formule qui lit les variables : quand une variable change, l'image se redessine.
+        //  - Les animations (bouche de Pac-Man, fantômes, glissement d'une case à l'autre,
+        //    clignotement des pastilles...) sont des animations SVG (<animate>, <animateMotion>).
+        //  - Clavier : txtClavierPM (zone de saisie transparente) reçoit les touches du pavé numérique.
+        //  - Manette : 4 boutons posés sur l'image imgPadPM.
+        //  - btnInitNiveauPM / btnInitManchePM : boutons cachés utilisés comme "procédures" via Select().
+        // PRINCIPALES VARIABLES
+        //  pmEtat (titre, init, pret, jeu, pause, mort, niveau, fin), pmScore, pmVies, pmNiveau,
+        //  pmPac (Pac-Man), pmFantomes (table des 4 fantômes), pmPastilles (pastilles restantes),
+        //  pmDirVoulue (direction demandée), pmMode (dispersion / chasse), pmPeur (ticks de peur restants).
+        // =====================================================================
+        // Grille du labyrinthe classique : 28 colonnes x 31 lignes, lue ligne par ligne.
+        //   #  = mur            .  = pastille (10 pts)       o = super pastille (50 pts)
+        //   -  = porte de la maison des fantômes            espace = couloir vide
+        // La case (x ; y) se trouve au caractère  y * 28 + x + 1  de la chaîne.
+        Set(pmGrille, Concat([
+                "############################",
+                "#............##............#",
+                "#.####.#####.##.#####.####.#",
+                "#o####.#####.##.#####.####o#",
+                "#.####.#####.##.#####.####.#",
+                "#..........................#",
+                "#.####.##.########.##.####.#",
+                "#.####.##.########.##.####.#",
+                "#......##....##....##......#",
+                "######.##### ## #####.######",
+                "     #.##### ## #####.#     ",
+                "     #.##          ##.#     ",
+                "     #.## ###--### ##.#     ",
+                "######.## #      # ##.######",
+                "      .   #      #   .      ",
+                "######.## #      # ##.######",
+                "     #.## ######## ##.#     ",
+                "     #.##          ##.#     ",
+                "     #.## ######## ##.#     ",
+                "######.## ######## ##.######",
+                "#............##............#",
+                "#.####.#####.##.#####.####.#",
+                "#.####.#####.##.#####.####.#",
+                "#o..##.......  .......##..o#",
+                "###.##.##.########.##.##.###",
+                "###.##.##.########.##.##.###",
+                "#......##....##....##......#",
+                "#.##########.##.##########.#",
+                "#.##########.##.##########.#",
+                "#..........................#",
+                "############################"
+            ], Value));
+        // Liste fixe des cases qui portent une pastille au départ (sert au dessin)
+        Set(pmCasesPastilles,
+            Filter(
+                ForAll(Sequence(868, 0) As s,
+                    {i: s.Value + 1, x: Mod(s.Value, 28), y: RoundDown(s.Value / 28, 0), c: Mid(pmGrille, s.Value + 1, 1)}
+                ),
+                c in [".", "o"]
+            )
+        );
+        // Tracé des murs (contours arrondis pré-calculés à partir de la grille, unité = 1/100 de case)
+        Set(pmTraceMurs, "M77 32L2723 32Q2768 32 2768 77L2768 923Q2768 968 2723 968L2293 968Q2268 968 2268 993L2268 1307Q2268 1332 2293 1332L2750 1332Q2768 1332 2768 1350L2768 1350Q2768 1368 2750 1368L2277 1368Q2232 1368 2232 1323L2232 977Q2232 932 2277 932L2707 932Q2732 932 2732 907L2732 93Q2732 68 2707 68L1493 68Q1468 68 1468 93L1468 423Q1468 468 1423 468L1377 468Q1332 468 1332 423L1332 93Q1332 68 1307 68L93 68Q68 68 68 93L68 907Q68 932 93 932L523 932Q568 932 568 977L568 1323Q568 1368 523 1368L50 1368Q32 1368 32 1350L32 1350Q32 1332 50 1332L507 1332Q532 1332 532 1307L532 993Q532 968 507 968L77 968Q32 968 32 923L32 77Q32 32 77 32ZM277 232L523 232Q568 232 568 277L568 423Q568 468 523 468L277 468Q232 468 232 423L232 277Q232 232 277 232ZM777 232L1123 232Q1168 232 1168 277L1168 423Q1168 468 1123 468L777 468Q732 468 732 423L732 277Q732 232 777 232ZM1677 232L2023 232Q2068 232 2068 277L2068 423Q2068 468 2023 468L1677 468Q1632 468 1632 423L1632 277Q1632 232 1677 232ZM2277 232L2523 232Q2568 232 2568 277L2568 423Q2568 468 2523 468L2277 468Q2232 468 2232 423L2232 277Q2232 232 2277 232ZM277 632L523 632Q568 632 568 677L568 723Q568 768 523 768L277 768Q232 768 232 723L232 677Q232 632 277 632ZM777 632L823 632Q868 632 868 677L868 907Q868 932 893 932L1123 932Q1168 932 1168 977L1168 1023Q1168 1068 1123 1068L893 1068Q868 1068 868 1093L868 1323Q868 1368 823 1368L777 1368Q732 1368 732 1323L732 677Q732 632 777 632ZM1077 632L1723 632Q1768 632 1768 677L1768 723Q1768 768 1723 768L1493 768Q1468 768 1468 793L1468 1023Q1468 1068 1423 1068L1377 1068Q1332 1068 1332 1023L1332 793Q1332 768 1307 768L1077 768Q1032 768 1032 723L1032 677Q1032 632 1077 632ZM1977 632L2023 632Q2068 632 2068 677L2068 1323Q2068 1368 2023 1368L1977 1368Q1932 1368 1932 1323L1932 1093Q1932 1068 1907 1068L1677 1068Q1632 1068 1632 1023L1632 977Q1632 932 1677 932L1907 932Q1932 932 1932 907L1932 677Q1932 632 1977 632ZM2277 632L2523 632Q2568 632 2568 677L2568 723Q2568 768 2523 768L2277 768Q2232 768 2232 723L2232 677Q2232 632 2277 632ZM1077 1232L1250 1232Q1268 1232 1268 1250L1268 1250Q1268 1268 1250 1268L1093 1268Q1068 1268 1068 1293L1068 1607Q1068 1632 1093 1632L1707 1632Q1732 1632 1732 1607L1732 1293Q1732 1268 1707 1268L1550 1268Q1532 1268 1532 1250L1532 1250Q1532 1232 1550 1232L1723 1232Q1768 1232 1768 1277L1768 1623Q1768 1668 1723 1668L1077 1668Q1032 1668 1032 1623L1032 1277Q1032 1232 1077 1232ZM50 1532L523 1532Q568 1532 568 1577L568 1923Q568 1968 523 1968L93 1968Q68 1968 68 1993L68 2407Q68 2432 93 2432L223 2432Q268 2432 268 2477L268 2523Q268 2568 223 2568L93 2568Q68 2568 68 2593L68 3007Q68 3032 93 3032L2707 3032Q2732 3032 2732 3007L2732 2593Q2732 2568 2707 2568L2577 2568Q2532 2568 2532 2523L2532 2477Q2532 2432 2577 2432L2707 2432Q2732 2432 2732 2407L2732 1993Q2732 1968 2707 1968L2277 1968Q2232 1968 2232 1923L2232 1577Q2232 1532 2277 1532L2750 1532Q2768 1532 2768 1550L2768 1550Q2768 1568 2750 1568L2293 1568Q2268 1568 2268 1593L2268 1907Q2268 1932 2293 1932L2723 1932Q2768 1932 2768 1977L2768 3023Q2768 3068 2723 3068L77 3068Q32 3068 32 3023L32 1977Q32 1932 77 1932L507 1932Q532 1932 532 1907L532 1593Q532 1568 507 1568L50 1568Q32 1568 32 1550L32 1550Q32 1532 50 1532ZM777 1532L823 1532Q868 1532 868 1577L868 1923Q868 1968 823 1968L777 1968Q732 1968 732 1923L732 1577Q732 1532 777 1532ZM1977 1532L2023 1532Q2068 1532 2068 1577L2068 1923Q2068 1968 2023 1968L1977 1968Q1932 1968 1932 1923L1932 1577Q1932 1532 1977 1532ZM1077 1832L1723 1832Q1768 1832 1768 1877L1768 1923Q1768 1968 1723 1968L1493 1968Q1468 1968 1468 1993L1468 2223Q1468 2268 1423 2268L1377 2268Q1332 2268 1332 2223L1332 1993Q1332 1968 1307 1968L1077 1968Q1032 1968 1032 1923L1032 1877Q1032 1832 1077 1832ZM277 2132L523 2132Q568 2132 568 2177L568 2523Q568 2568 523 2568L477 2568Q432 2568 432 2523L432 2293Q432 2268 407 2268L277 2268Q232 2268 232 2223L232 2177Q232 2132 277 2132ZM777 2132L1123 2132Q1168 2132 1168 2177L1168 2223Q1168 2268 1123 2268L777 2268Q732 2268 732 2223L732 2177Q732 2132 777 2132ZM1677 2132L2023 2132Q2068 2132 2068 2177L2068 2223Q2068 2268 2023 2268L1677 2268Q1632 2268 1632 2223L1632 2177Q1632 2132 1677 2132ZM2277 2132L2523 2132Q2568 2132 2568 2177L2568 2223Q2568 2268 2523 2268L2393 2268Q2368 2268 2368 2293L2368 2523Q2368 2568 2323 2568L2277 2568Q2232 2568 2232 2523L2232 2177Q2232 2132 2277 2132ZM777 2432L823 2432Q868 2432 868 2477L868 2707Q868 2732 893 2732L1123 2732Q1168 2732 1168 2777L1168 2823Q1168 2868 1123 2868L277 2868Q232 2868 232 2823L232 2777Q232 2732 277 2732L707 2732Q732 2732 732 2707L732 2477Q732 2432 777 2432ZM1077 2432L1723 2432Q1768 2432 1768 2477L1768 2523Q1768 2568 1723 2568L1493 2568Q1468 2568 1468 2593L1468 2823Q1468 2868 1423 2868L1377 2868Q1332 2868 1332 2823L1332 2593Q1332 2568 1307 2568L1077 2568Q1032 2568 1032 2523L1032 2477Q1032 2432 1077 2432ZM1977 2432L2023 2432Q2068 2432 2068 2477L2068 2707Q2068 2732 2093 2732L2523 2732Q2568 2732 2568 2777L2568 2823Q2568 2868 2523 2868L1677 2868Q1632 2868 1632 2823L1632 2777Q1632 2732 1677 2732L1907 2732Q1932 2732 1932 2707L1932 2477Q1932 2432 1977 2432Z");
+        // Définitions SVG partagées par les personnages : halo lumineux, volume, corps des fantômes (2 images), yeux
+        Set(pmDefs, "<defs><filter id='halo' x='-60%' y='-60%' width='220%' height='220%'><feGaussianBlur stdDeviation='16'/></filter><radialGradient id='volume' cx='.35' cy='.25' r='.8'><stop offset='0' stop-color='#FFFFFF' stop-opacity='.45'/><stop offset='.45' stop-color='#FFFFFF' stop-opacity='0'/><stop offset='1' stop-color='#000000' stop-opacity='.25'/></radialGradient><radialGradient id='pj' cx='.4' cy='.35' r='.75'><stop offset='0' stop-color='#FFFBB0'/><stop offset='.55' stop-color='#FFEB00'/><stop offset='1' stop-color='#F2B800'/></radialGradient><path id='ca' d='M-74 72L-74 -4C-74 -50 -42 -80 0 -80C42 -80 74 -50 74 -4L74 72Q62 96 49 72Q37 50 25 72Q12 96 0 72Q-12 50 -25 72Q-37 96 -49 72Q-62 50 -74 72Z'/><path id='cb' d='M-74 72L-74 -4C-74 -50 -42 -80 0 -80C42 -80 74 -50 74 -4L74 72Q68 50 56 72Q44 96 31 72Q19 50 6 72Q-6 96 -19 72Q-31 50 -44 72Q-56 96 -68 72Q-71 66 -74 72Z'/><g id='blancs'><ellipse cx='-28' cy='-20' rx='21' ry='26' fill='#FFFFFF'/><ellipse cx='28' cy='-20' rx='21' ry='26' fill='#FFFFFF'/></g><g id='vpeur' fill='#FFC9A8' stroke='#FFC9A8'><circle cx='-24' cy='-18' r='10' stroke='none'/><circle cx='24' cy='-18' r='10' stroke='none'/><path d='M-50 34L-36 22L-22 34L-8 22L6 34L20 22L34 34L48 22' fill='none' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/></g><g id='vflash' fill='#FF3040' stroke='#FF3040'><circle cx='-24' cy='-18' r='10' stroke='none'/><circle cx='24' cy='-18' r='10' stroke='none'/><path d='M-50 34L-36 22L-22 34L-8 22L6 34L20 22L34 34L48 22' fill='none' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/></g></defs>");
+        // Les 8 bonus de la borne d'arcade (un par niveau) avec leurs points et leur dessin
+        Set(pmFruits, Table(
+                {n: 1, nom: "Cerise", pts: 100, svg: "<path d='M-30 6C-18 -38 8 -62 44 -66' fill='none' stroke='#2E9E3A' stroke-width='9' stroke-linecap='round'/><path d='M24 18C26 -24 34 -50 44 -66' fill='none' stroke='#2E9E3A' stroke-width='9' stroke-linecap='round'/><path d='M44 -66C60 -78 82 -70 86 -56C66 -50 52 -54 44 -66Z' fill='#3FC04E'/><circle cx='-32' cy='30' r='34' fill='#E3122B'/><circle cx='26' cy='40' r='34' fill='#E3122B'/><circle cx='-32' cy='30' r='34' fill='url(#volume)'/><circle cx='26' cy='40' r='34' fill='url(#volume)'/><ellipse cx='-42' cy='18' rx='9' ry='6' fill='#FFFFFF' opacity='.8'/><ellipse cx='16' cy='28' rx='9' ry='6' fill='#FFFFFF' opacity='.8'/>"},
+                {n: 2, nom: "Fraise", pts: 300, svg: "<path d='M0 -44C44 -56 72 -24 62 10C52 44 20 70 0 76C-20 70 -52 44 -62 10C-72 -24 -44 -56 0 -44Z' fill='#E8172E'/><path d='M0 -44C44 -56 72 -24 62 10C52 44 20 70 0 76C-20 70 -52 44 -62 10C-72 -24 -44 -56 0 -44Z' fill='url(#volume)'/><g fill='#FFE7A0'><circle cx='-30' cy='-12' r='5'/><circle cx='0' cy='-18' r='5'/><circle cx='30' cy='-12' r='5'/><circle cx='-38' cy='16' r='5'/><circle cx='-12' cy='12' r='5'/><circle cx='14' cy='12' r='5'/><circle cx='38' cy='16' r='5'/><circle cx='-22' cy='40' r='5'/><circle cx='4' cy='40' r='5'/><circle cx='26' cy='38' r='5'/><circle cx='-6' cy='60' r='5'/></g><path d='M0 -40L-40 -62L-14 -54L0 -78L14 -54L40 -62Z' fill='#2FB84A'/>"},
+                {n: 3, nom: "Orange", pts: 500, svg: "<circle cx='0' cy='10' r='62' fill='#FF8A00'/><circle cx='0' cy='10' r='62' fill='url(#volume)'/><path d='M0 -50L2 -66' stroke='#7A4A12' stroke-width='8' stroke-linecap='round'/><path d='M2 -60C20 -84 52 -80 60 -64C40 -54 18 -54 2 -60Z' fill='#3FC04E'/><g fill='#FFB24A' opacity='.7'><circle cx='-24' cy='-6' r='4'/><circle cx='18' cy='-16' r='4'/><circle cx='26' cy='24' r='4'/><circle cx='-16' cy='34' r='4'/></g>"},
+                {n: 4, nom: "Pomme", pts: 700, svg: "<path d='M0 -36C30 -64 74 -44 70 6C66 52 34 78 12 70C6 68 -6 68 -12 70C-34 78 -66 52 -70 6C-74 -44 -30 -64 0 -36Z' fill='#E3122B'/><path d='M0 -36C30 -64 74 -44 70 6C66 52 34 78 12 70C6 68 -6 68 -12 70C-34 78 -66 52 -70 6C-74 -44 -30 -64 0 -36Z' fill='url(#volume)'/><path d='M0 -34C0 -50 4 -62 12 -72' stroke='#6B3E12' stroke-width='9' stroke-linecap='round' fill='none'/><path d='M10 -60C24 -80 54 -76 60 -62C42 -52 24 -52 10 -60Z' fill='#3FC04E'/><ellipse cx='-34' cy='-14' rx='10' ry='16' fill='#FFFFFF' opacity='.55'/>"},
+                {n: 5, nom: "Melon", pts: 1000, svg: "<ellipse cx='0' cy='8' rx='66' ry='60' fill='#2DBE4B'/><g fill='none' stroke='#0E7A2A' stroke-width='8' stroke-linecap='round'><path d='M0 -50C-30 -20 -30 30 0 66'/><path d='M0 -50C30 -20 30 30 0 66'/><path d='M-30 -40C-58 -10 -56 34 -30 58'/><path d='M30 -40C58 -10 56 34 30 58'/></g><ellipse cx='0' cy='8' rx='66' ry='60' fill='url(#volume)'/><path d='M0 -52L4 -72' stroke='#6B3E12' stroke-width='8' stroke-linecap='round'/>"},
+                {n: 6, nom: "Galaxian", pts: 2000, svg: "<path d='M0 -74L14 -36L54 -50L40 -6L70 30L22 26L0 70L-22 26L-70 30L-40 -6L-54 -50L-14 -36Z' fill='#2F6BFF'/><path d='M0 -50L10 -14L0 40L-10 -14Z' fill='#FFD400'/><circle cx='0' cy='-20' r='10' fill='#FF3040'/><path d='M-54 -50L-40 -6L-70 30Z M54 -50L40 -6L70 30Z' fill='#FF3040'/>"},
+                {n: 7, nom: "Cloche", pts: 3000, svg: "<path d='M0 -70C34 -70 48 -40 50 -6C52 26 60 40 72 50L-72 50C-60 40 -52 26 -50 -6C-48 -40 -34 -70 0 -70Z' fill='#FFD400'/><path d='M0 -70C34 -70 48 -40 50 -6C52 26 60 40 72 50L-72 50C-60 40 -52 26 -50 -6C-48 -40 -34 -70 0 -70Z' fill='url(#volume)'/><rect x='-74' y='46' width='148' height='14' rx='7' fill='#E6A800'/><circle cx='0' cy='66' r='14' fill='#9AD8FF'/><path d='M-22 -40C-30 -20 -30 10 -28 30' stroke='#FFFFFF' stroke-width='9' stroke-linecap='round' fill='none' opacity='.7'/>"},
+                {n: 8, nom: "Clé", pts: 5000, svg: "<circle cx='0' cy='-40' r='34' fill='#54D3FE'/><circle cx='0' cy='-40' r='14' fill='#0F043C'/><rect x='-9' y='-10' width='18' height='84' rx='4' fill='#E8E8F4'/><rect x='9' y='34' width='22' height='10' rx='3' fill='#E8E8F4'/><rect x='9' y='56' width='16' height='10' rx='3' fill='#E8E8F4'/><circle cx='0' cy='-40' r='34' fill='url(#volume)'/>"}
+        ));
+        // Clavier : sur PC on redonne régulièrement le focus à la zone de saisie
+        Set(pmClavierActif, !(Host.OSType in ["iOS", "Android"]));
+        // Meilleur score de la session
+        If(IsBlank(pmMeilleur), Set(pmMeilleur, 0));
+        // Valeurs affichées derrière l'écran titre
+        Set(pmScore, 0);
+        Set(pmVies, 3);
+        Set(pmNiveau, 1);
+        Set(pmBonusVie, false);
+        Set(pmEffet, {n: 0, texte: "", x: 0, y: 0, couleur: "#FFFFFF"});
+        Set(pmTick, 0);
+        Set(pmTickGlobal, 0);
+        Set(pmLenClavier, Len(txtClavierPM.Text));
+        Set(pmDuree, 140);
+        // État de la partie : "titre", "init", "pret", "jeu", "pause", "mort", "niveau", "fin"
+        Set(pmEtat, "titre");
+        // Prépare le niveau (pastilles, positions) sans lancer la partie
+        Select(btnInitNiveauPM);
+        If(pmClavierActif, SetFocus(txtClavierPM))
+    Children:
+      - imgFondPM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =768
+            Image: |-
+              =// Fond MOCA 
+              "data:image/svg+xml;utf8," & EncodeUrl("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1366 768'><defs><radialGradient id='bg' cx='.5' cy='.42' r='.75'><stop offset='0' stop-color='#1D0B66'/><stop offset='.55' stop-color='#0F043C'/><stop offset='1' stop-color='#06011C'/></radialGradient><filter id='blur80' x='-50%' y='-50%' width='200%' height='200%'><feGaussianBlur stdDeviation='70'/></filter><filter id='blur8' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='8'/></filter><linearGradient id='cadre' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#D32E33'/><stop offset='.5' stop-color='#B311EC'/><stop offset='1' stop-color='#3182FF'/></linearGradient><linearGradient id='carte' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#FFFFFF' stop-opacity='.075'/><stop offset='1' stop-color='#FFFFFF' stop-opacity='.03'/></linearGradient><pattern id='pts' width='22' height='22' patternUnits='userSpaceOnUse'><circle cx='2' cy='2' r='1.1' fill='#FFFFFF' opacity='.09'/></pattern></defs><rect width='1366' height='768' fill='url(#bg)'/><circle cx='170' cy='690' r='260' fill='#D32E33' opacity='.22' filter='url(#blur80)'/><circle cx='1230' cy='90' r='260' fill='#B311EC' opacity='.22' filter='url(#blur80)'/><circle cx='1210' cy='720' r='220' fill='#3182FF' opacity='.18' filter='url(#blur80)'/><circle cx='683' cy='380' r='300' fill='#3A1BB0' opacity='.25' filter='url(#blur80)'/><rect width='1366' height='768' fill='url(#pts)'/><circle cx='1113' cy='746' r='1.5' fill='#D32E33' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -213' dur='10s' begin='8s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='10s' begin='8s' repeatCount='indefinite'/></circle><circle cx='328' cy='118' r='1.5' fill='#D32E33' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -181' dur='15s' begin='6s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='15s' begin='6s' repeatCount='indefinite'/></circle><circle cx='1318' cy='140' r='1.5' fill='#D32E33' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -221' dur='12s' begin='9s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='12s' begin='9s' repeatCount='indefinite'/></circle><circle cx='55' cy='650' r='2' fill='#B311EC' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -258' dur='13s' begin='6s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='13s' begin='6s' repeatCount='indefinite'/></circle><circle cx='1328' cy='653' r='2' fill='#FA4DB2' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -168' dur='10s' begin='9s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='10s' begin='9s' repeatCount='indefinite'/></circle><circle cx='220' cy='657' r='1.5' fill='#54D3FE' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -256' dur='18s' begin='3s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='18s' begin='3s' repeatCount='indefinite'/></circle><circle cx='1196' cy='679' r='3' fill='#B311EC' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -166' dur='14s' begin='4s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='14s' begin='4s' repeatCount='indefinite'/></circle><circle cx='1077' cy='617' r='3' fill='#3182FF' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -138' dur='14s' begin='7s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='14s' begin='7s' repeatCount='indefinite'/></circle><circle cx='1298' cy='248' r='2.5' fill='#54D3FE' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -130' dur='11s' begin='7s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='11s' begin='7s' repeatCount='indefinite'/></circle><circle cx='1321' cy='428' r='2.5' fill='#FA4DB2' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -236' dur='18s' begin='7s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='18s' begin='7s' repeatCount='indefinite'/></circle><circle cx='1083' cy='565' r='1.5' fill='#29E299' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -234' dur='9s' begin='4s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='9s' begin='4s' repeatCount='indefinite'/></circle><circle cx='1233' cy='103' r='3' fill='#FA4DB2' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -149' dur='14s' begin='2s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='14s' begin='2s' repeatCount='indefinite'/></circle><circle cx='282' cy='374' r='2' fill='#54D3FE' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -247' dur='12s' begin='6s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='12s' begin='6s' repeatCount='indefinite'/></circle><circle cx='1121' cy='491' r='2.5' fill='#FFFFFF' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -260' dur='11s' begin='6s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='11s' begin='6s' repeatCount='indefinite'/></circle><circle cx='1248' cy='469' r='2' fill='#B311EC' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -158' dur='11s' begin='1s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='11s' begin='1s' repeatCount='indefinite'/></circle><circle cx='148' cy='576' r='2' fill='#D32E33' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -157' dur='13s' begin='4s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='13s' begin='4s' repeatCount='indefinite'/></circle><circle cx='1309' cy='704' r='2.5' fill='#FA4DB2' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -133' dur='11s' begin='8s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='11s' begin='8s' repeatCount='indefinite'/></circle><circle cx='1322' cy='487' r='3' fill='#54D3FE' opacity='0'><animateTransform attributeName='transform' type='translate' values='0 0;0 -222' dur='15s' begin='1s' repeatCount='indefinite'/><animate attributeName='opacity' values='0;.75;0' dur='15s' begin='1s' repeatCount='indefinite'/></circle><rect x='24' y='27' width='313' height='713' rx='26' fill='url(#carte)' stroke='#FFFFFF' stroke-opacity='.10'/><rect x='1029' y='27' width='313' height='713' rx='26' fill='url(#carte)' stroke='#FFFFFF' stroke-opacity='.10'/><rect x='351' y='17' width='664' height='733' rx='22' fill='none' stroke='url(#cadre)' stroke-width='6' opacity='.55' filter='url(#blur8)'/><rect x='351' y='17' width='664' height='733' rx='22' fill='#0A0230' stroke='url(#cadre)' stroke-width='2'/><text x='180' y='147' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='9' letter-spacing='2.2' fill='#FFFFFF' opacity='.75'>MODERN CONSULTING &amp; ADOPTION</text><rect x='44' y='238' width='273' height='68' rx='16' fill='#FFFFFF' fill-opacity='.06' stroke='#FFFFFF' stroke-opacity='.08'/><text x='60' y='259' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10.5' font-weight='700' letter-spacing='2.5' fill='#B9AEE8'>SCORE</text><rect x='44' y='316' width='273' height='68' rx='16' fill='#FFFFFF' fill-opacity='.06' stroke='#FFFFFF' stroke-opacity='.08'/><text x='60' y='337' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10.5' font-weight='700' letter-spacing='2.5' fill='#B9AEE8'>MEILLEUR SCORE</text><rect x='44' y='394' width='130' height='68' rx='16' fill='#FFFFFF' fill-opacity='.06' stroke='#FFFFFF' stroke-opacity='.08'/><text x='60' y='415' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10.5' font-weight='700' letter-spacing='2.5' fill='#B9AEE8'>NIVEAU</text><rect x='184' y='394' width='133' height='68' rx='16' fill='#FFFFFF' fill-opacity='.06' stroke='#FFFFFF' stroke-opacity='.08'/><text x='200' y='415' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10.5' font-weight='700' letter-spacing='2.5' fill='#B9AEE8'>VIES</text><rect x='44' y='472' width='273' height='46' rx='16' fill='#FFFFFF' fill-opacity='.06' stroke='#FFFFFF' stroke-opacity='.08'/><rect x='44' y='528' width='273' height='196' rx='16' fill='#FFFFFF' fill-opacity='.06' stroke='#FFFFFF' stroke-opacity='.08'/><rect x='44' y='250' width='4' height='44' rx='2' fill='#D32E33'/><text x='1185' y='60' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='11' font-weight='700' letter-spacing='3' fill='#B9AEE8'>COMMANDES</text><rect x='1145' y='68' width='80' height='3' rx='1.5' fill='#D32E33'/><text x='1185' y='384' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='11' font-weight='700' letter-spacing='3' fill='#B9AEE8'>CLAVIER</text><text x='1185' y='714' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='9' fill='#FFFFFF' opacity='.45'></text><text x='1185' y='728' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='9' fill='#FFFFFF' opacity='.45'>MOCA · Modern Consulting &amp; Adoption</text></svg>")
+            ImagePosition: =ImagePosition.Stretch
+            Width: =1366
+      - imgLogoPM:
+          Control: Image@2.2.3
+          Properties:
+            AccessibleLabel: ="Logo MOCA"
+            Height: =87
+            Image: |-
+              =// Logo MOCA
+              "data:image/png;base64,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"
+            Width: =243
+            X: =59
+            Y: =44
+      - imgTitreHUDPM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =66
+            Image: |-
+              =// Titre PAC-MAN avec reflet lumineux animé + badge MOCA EDITION
+              "data:image/svg+xml;utf8," & EncodeUrl("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 273 66'><defs><linearGradient id='jy' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#FFF6A0'/><stop offset='.5' stop-color='#FFE600'/><stop offset='1' stop-color='#F5A800'/></linearGradient><linearGradient id='brille' x1='0' y1='0' x2='1' y2='0'><stop offset='0' stop-color='#FFFFFF' stop-opacity='0'/><stop offset='.5' stop-color='#FFFFFF' stop-opacity='.85'/><stop offset='1' stop-color='#FFFFFF' stop-opacity='0'/></linearGradient><clipPath id='clipt'><text x='136' y='38' text-anchor='middle' font-family='Arial Black, Segoe UI Black, Century Gothic, sans-serif' font-size='38' font-weight='900' letter-spacing='1'>PAC-MAN</text></clipPath></defs><text x='136' y='38' text-anchor='middle' font-family='Arial Black, Segoe UI Black, Century Gothic, sans-serif' font-size='38' font-weight='900' letter-spacing='1' fill='url(#jy)' stroke='#2121DE' stroke-width='5' paint-order='stroke' stroke-linejoin='round'>PAC-MAN</text><g clip-path='url(#clipt)'><rect x='-80' y='0' width='60' height='50' fill='url(#brille)' transform='skewX(-20)'><animate attributeName='x' values='-80;-80;340' keyTimes='0;0.6;1' dur='4s' repeatCount='indefinite'/></rect></g><rect x='73' y='46' width='127' height='18' rx='9' fill='#D32E33'/><text x='136.5' y='59' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' font-weight='700' letter-spacing='3' fill='#FFFFFF'>MOCA EDITION</text></svg>")
+            Width: =273
+            X: =44
+            Y: =160
+      - lblScorePM:
+          Control: Label@2.5.1
+          Properties:
+            Color: =RGBA(255, 255, 255, 1)
+            Font: ="Century Gothic, Segoe UI, Arial, sans-serif"
+            FontWeight: =FontWeight.Bold
+            PaddingLeft: =0
+            PaddingRight: =0
+            Size: =24
+            Text: =Text(pmScore)
+            Width: =240
+            X: =62
+            Y: =262
+      - lblMeilleurPM:
+          Control: Label@2.5.1
+          Properties:
+            Color: =RGBA(255, 230, 0, 1)
+            Font: ="Century Gothic, Segoe UI, Arial, sans-serif"
+            FontWeight: =FontWeight.Bold
+            PaddingLeft: =0
+            PaddingRight: =0
+            Size: =24
+            Text: =Text(Max(pmMeilleur, pmScore))
+            Width: =240
+            X: =62
+            Y: =340
+      - lblNiveauPM:
+          Control: Label@2.5.1
+          Properties:
+            Color: =RGBA(255, 255, 255, 1)
+            Font: ="Century Gothic, Segoe UI, Arial, sans-serif"
+            FontWeight: =FontWeight.Bold
+            PaddingLeft: =0
+            PaddingRight: =0
+            Size: =24
+            Text: =Text(pmNiveau)
+            Width: =100
+            X: =62
+            Y: =418
+      - imgViesPM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =28
+            Image: |-
+              =// Vies restantes : une tête de Pac-Man par vie (5 au maximum)
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 30'>" &
+                  "<defs><radialGradient id='pj' cx='.4' cy='.35' r='.75'><stop offset='0' stop-color='#FFFBB0'/><stop offset='.55' stop-color='#FFEB00'/><stop offset='1' stop-color='#F2B800'/></radialGradient></defs>" &
+                  Concat(Sequence(Min(pmVies, 5), 0) As v,
+                      "<g transform='translate(" & (12 + v.Value * 24) & " 15) scale(.14) rotate(180)'><path fill='url(#pj)' d='M0 0L55 -50A74 74 0 1 0 55 50Z'/></g>") &
+                  "</svg>"
+              )
+            Width: =112
+            X: =196
+            Y: =424
+      - imgFruitsHUDPM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =40
+            Image: |-
+              =// Les fruits des derniers niveaux (le plus récent à droite)
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 270 40'>" & pmDefs &
+                  "<text x='8' y='25' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10.5' font-weight='700' letter-spacing='2.5' fill='#B9AEE8'>BONUS</text>" &
+                  Concat(Sequence(Min(pmNiveau, 5), Max(1, pmNiveau - 4)) As lv,
+                      "<g transform='translate(" & (250 - (pmNiveau - lv.Value) * 38) & " 20) scale(.21)'>" &
+                      LookUp(pmFruits, n = If(lv.Value <= 2, lv.Value, lv.Value <= 12, RoundUp(lv.Value / 2, 0) + 1, 8)).svg & "</g>") &
+                  "</svg>"
+              )
+            Width: =265
+            X: =48
+            Y: =475
+      - imgStatutPM:
+          Control: Image@2.2.3
+          Properties:
+            AccessibleLabel: ="État des fantômes"
+            Height: =196
+            Image: |-
+              =// Tableau des fantômes : mode général + ce que fait chacun (pour comprendre leur intelligence)
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 273 196'>" & pmDefs &
+                  "<text x='16' y='24' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10.5' font-weight='700' letter-spacing='2.5' fill='#B9AEE8'>FANTÔMES</text>" &
+                  With({m: If(pmPeur > 0, "FUITE", Upper(pmMode)), mc: If(pmPeur > 0, "#54D3FE", pmMode = "chasse", "#FF5A5F", "#B9AEE8")},
+                      "<rect x='" & (257 - Len(m) * 9) & "' y='10' width='" & (Len(m) * 9 + 4) & "' height='20' rx='10' fill='" & mc & "' fill-opacity='.18' stroke='" & mc & "' stroke-opacity='.6'/>" &
+                      "<text x='" & RoundDown(259 - Len(m) * 4.5, 0) & "' y='24' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' font-weight='700' letter-spacing='1' fill='" & mc & "'>" & m & "</text>") &
+                  If(pmPeur > 0,
+                      "<rect x='16' y='36' width='241' height='4' rx='2' fill='#FFFFFF' fill-opacity='.1'/><rect x='16' y='36' width='" & RoundDown(241 * pmPeur / Max(1, pmPeurMax), 0) & "' height='4' rx='2' fill='#54D3FE'/>",
+                      "") &
+                  Concat(pmFantomes As f,
+                      With({libelle: Switch(f.etat,
+                                      "maison", "attend dans la maison",
+                                      "sortie", "sort de la maison",
+                                      "entree", "rentre se soigner",
+                                      "yeux", "mangé : retour maison",
+                                      If(f.effraye, "effrayé : fuit au hasard",
+                                         pmMode = "chasse", Switch(f.id, 1, "te poursuit", 2, "te tend une embuscade", 3, "te prend à revers", "rôde autour de toi"),
+                                         "patrouille dans son coin")),
+                            coul: If(f.etat in ["yeux", "entree"], "#FFFFFF", f.effraye, "#54D3FE", f.etat in ["maison", "sortie"], "#8F86C0", pmMode = "chasse", "#FF8A8E", "#B9AEE8")},
+                          "<g transform='translate(0 " & (16 + f.id * 38) & ")'>" &
+                          "<g transform='translate(30 6) scale(.2)'><use href='#ca' fill='" & If(f.effraye, "#2633FF", f.couleur) & "'/><use href='#ca' fill='url(#volume)'/>" &
+                          If(f.effraye, "<use href='#vpeur'/>", "<use href='#blancs'/><circle cx='-19' cy='-20' r='12' fill='#1F2BD6'/><circle cx='37' cy='-20' r='12' fill='#1F2BD6'/>") & "</g>" &
+                          "<text x='56' y='4' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='14' font-weight='700' fill='#FFFFFF'>" & f.nom & "</text>" &
+                          "<text x='56' y='20' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10.5' fill='" & coul & "'>" & libelle & "</text></g>")
+                  ) &
+                  "</svg>"
+              )
+            Width: =273
+            X: =44
+            Y: =528
+      - imgLabyrinthePM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =713
+            Image: |-
+              =// Murs du labyrinthe (néon violet -> bleu) + porte de la maison en rouge.
+              // Quand le niveau est terminé, les murs clignotent en blanc.
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2800 3100'>" &
+                  "<defs><linearGradient id='neon' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#B311EC'/><stop offset='.5' stop-color='#6A3CFF'/><stop offset='1' stop-color='#3182FF'/></linearGradient>" &
+                  "<linearGradient id='plein' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#22106A'/><stop offset='1' stop-color='#150848'/></linearGradient>" &
+                  "<filter id='lueur' x='-20%' y='-20%' width='140%' height='140%'><feGaussianBlur stdDeviation='14'/></filter></defs>" &
+                  "<path d='" & pmTraceMurs & "' fill='none' stroke='url(#neon)' stroke-width='34' opacity='.55' filter='url(#lueur)'/>" &
+                  "<path d='" & pmTraceMurs & "' fill='url(#plein)' stroke='url(#neon)' stroke-width='9'/>" &
+                  "<path d='" & pmTraceMurs & "' fill='none' stroke='#FFFFFF' stroke-opacity='.35' stroke-width='2.5'/>" &
+                  "<rect x='1300' y='1225' width='200' height='22' rx='11' fill='#D32E33'/>" &
+                  If(pmEtat = "niveau",
+                      "<path d='" & pmTraceMurs & "' fill='none' stroke='#FFFFFF' stroke-width='14' opacity='0'>" &
+                      "<animate attributeName='opacity' values='0;1;0;1;0;1;0;1;0' dur='2s' begin='0.3s' fill='freeze' calcMode='discrete'/></path>",
+                      "") &
+                  "</svg>"
+              )
+            Width: =644
+            X: =361
+            Y: =27
+      - imgPastillesPM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =713
+            Image: |-
+              =// Pastilles restantes : un seul tracé SVG (un point par pastille)
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2800 3100'>" &
+                  With({d: Concat(pmCasesPastilles As q,
+                              If(q.c = "." && Mid(pmPastilles, q.i, 1) = ".", "M" & (q.x * 100 + 50) & " " & (q.y * 100 + 50) & "h0", ""))},
+                      "<path d='" & d & "' stroke='#FFC9A8' stroke-opacity='.18' stroke-width='44' stroke-linecap='round'/>" &
+                      "<path d='" & d & "' stroke='#FFF1DE' stroke-width='22' stroke-linecap='round'/>") &
+                  "</svg>"
+              )
+            Width: =644
+            X: =361
+            Y: =27
+      - imgEnergisantsPM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =713
+            Image: |-
+              =// Les 4 pastilles pulsent en rouge
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2800 3100'><defs><filter id='h' x='-100%' y='-100%' width='300%' height='300%'><feGaussianBlur stdDeviation='14'/></filter></defs>" &
+                  Concat(pmCasesPastilles As q,
+                      If(q.c = "o" && Mid(pmPastilles, q.i, 1) = "o",
+                          "<g transform='translate(" & (q.x * 100 + 50) & " " & (q.y * 100 + 50) & ")'>" &
+                          "<circle r='62' fill='#D32E33' opacity='.7' filter='url(#h)'><animate attributeName='r' values='44;72;44' dur='0.9s' repeatCount='indefinite'/></circle>" &
+                          "<circle r='30' fill='#FFE3E6'><animate attributeName='r' values='25;35;25' dur='0.9s' repeatCount='indefinite'/></circle></g>",
+                          "")) &
+                  "</svg>"
+              )
+            Width: =644
+            X: =361
+            Y: =27
+      - imgFruitPM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =713
+            Image: |-
+              =// Le fruit bonus du niveau, sous la maison des fantômes
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2800 3100'>" & pmDefs &
+                  "<g transform='translate(1400 1750)'><g>" &
+                  "<animateTransform attributeName='transform' type='translate' values='0 0;0 -14;0 0' dur='1.4s' repeatCount='indefinite'/>" &
+                  "<circle r='95' fill='#FA4DB2' opacity='.35' filter='url(#halo)'><animate attributeName='opacity' values='.2;.5;.2' dur='1.4s' repeatCount='indefinite'/></circle>" &
+                  "<g transform='scale(.85)'>" & LookUp(pmFruits, n = pmTypeFruit).svg & "</g>" &
+                  "<path d='M70 -70l8 -22l8 22l22 8l-22 8l-8 22l-8 -22l-22 -8z' fill='#FFFFFF'><animate attributeName='opacity' values='0;1;0' dur='1.1s' repeatCount='indefinite'/></path>" &
+                  "</g></g></svg>"
+              )
+            Visible: =pmFruit.actif && pmEtat in ["jeu", "pause"]
+            Width: =644
+            X: =361
+            Y: =27
+      - imgSpritesPM:
+          Control: Image@2.2.3
+          Properties:
+            AccessibleLabel: ="Plateau de jeu PAC-MAN"
+            Height: =713
+            Image: |-
+              =// =====================================================================
+              // Pac-Man et les fantômes : SVG redessiné à chaque tick.
+              // Chaque personnage glisse de sa position précédente (ax ; ay) vers la nouvelle (rx ; ry)
+              // pendant exactement un tick 
+              // =====================================================================
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2800 3100'>" & pmDefs &
+                  // ----- les fantômes (cachés pendant le clignotement de fin de niveau) -----
+                  If(pmEtat in ["niveau", "titre", "fin"], "",
+                      "<g>" &
+                      // quand Pac-Man est attrapé, les fantômes s'effacent
+                      If(pmEtat = "mort", "<animate attributeName='opacity' from='1' to='0' begin='0.6s' dur='0.3s' fill='freeze'/>", "") &
+                      Concat(pmFantomes As f,
+                          With(
+                              {
+                                  // décalage des pupilles : les fantômes regardent là où ils vont
+                                  px: Switch(f.dir, "G", -9, "D", 9, 0),
+                                  py: Switch(f.dir, "H", -12, "B", 12, 0),
+                                  corps: If(Mod(pmTick, 2) = 0, "#ca", "#cb")
+                              },
+                              // position : animée pendant le jeu, fixe sinon (et pas d'animation à travers le tunnel)
+                              If(pmEtat = "jeu" && Abs(f.rx - f.ax) + Abs(f.ry - f.ay) < 300,
+                                  "<g><animateMotion dur='" & pmDuree & "ms' fill='freeze' path='M" & f.ax & " " & f.ay &
+                                      If(f.vx >= 0, " L" & f.vx & " " & f.vy, "") & " L" & f.rx & " " & f.ry & "'/>",
+                                  "<g transform='translate(" & f.rx & " " & f.ry & ")'>") &
+                              If(
+                                  // mangé : il ne reste que les yeux
+                                  f.etat in ["yeux", "entree"],
+                                      "<use href='#blancs'/><circle cx='" & (px - 28) & "' cy='" & (py - 20) & "' r='12' fill='#1F2BD6'/><circle cx='" & (px + 28) & "' cy='" & (py - 20) & "' r='12' fill='#1F2BD6'/>",
+                                  // effrayé : bleu, et il clignote en blanc juste avant la fin de la peur
+                                  f.effraye,
+                                      If(pmPeur < 14 && Mod(pmTick, 4) < 2,
+                                          "<circle r='92' fill='#FFFFFF' opacity='.3' filter='url(#halo)'/><use href='" & corps & "' fill='#F4F4FF'/><use href='" & corps & "' fill='url(#volume)'/><use href='#vflash'/>",
+                                          "<circle r='92' fill='#2633FF' opacity='.4' filter='url(#halo)'/><use href='" & corps & "' fill='#2633FF'/><use href='" & corps & "' fill='url(#volume)'/><use href='#vpeur'/>"),
+                                  // normal : sa couleur de toujours
+                                  "<circle r='92' fill='" & f.couleur & "' opacity='.28' filter='url(#halo)'/><use href='" & corps & "' fill='" & f.couleur & "'/><use href='" & corps & "' fill='url(#volume)'/><use href='#blancs'/>" &
+                                  "<circle cx='" & (px - 28) & "' cy='" & (py - 20) & "' r='12' fill='#1F2BD6'/><circle cx='" & (px + 28) & "' cy='" & (py - 20) & "' r='12' fill='#1F2BD6'/>"
+                              ) & "</g>"
+                          )
+                      ) & "</g>"
+                  ) &
+                  // ----- Pac-Man -----
+                  If(pmEtat in ["titre", "fin"], "",
+                      pmEtat = "mort",
+                      // animation de la mort : la bouche s'ouvre jusqu'à ce que Pac-Man disparaisse
+                      "<g transform='translate(" & (pmPac.x * 100 + 50) & " " & (pmPac.y * 100 + 50) & ")'>" &
+                      "<g><set attributeName='visibility' to='hidden' begin='0.9s'/>" & "<circle r='96' fill='#FFE600' opacity='.32' filter='url(#halo)'/>" &
+                      "<g transform='rotate(" & Switch(pmPac.dir, "G", 180, "H", 270, "B", 90, 0) & ")'><path fill='url(#pj)' d='M0 0L69 -28A74 74 0 1 0 69 28Z'>" &
+                      If(pmPac.bouge && pmEtat = "jeu",
+                          "<animate attributeName='d' dur='" & pmDuree & "ms' fill='freeze' values='" &
+                          If(Mod(pmTick, 2) = 0, "M0 0L55 -50A74 74 0 1 0 55 50Z;M0 0L69 -28A74 74 0 1 0 69 28Z;M0 0L74 -4A74 74 0 1 0 74 4Z", "M0 0L74 -4A74 74 0 1 0 74 4Z;M0 0L69 -28A74 74 0 1 0 69 28Z;M0 0L55 -50A74 74 0 1 0 55 50Z") & "'/>",
+                          "") &
+                      "</path></g>" & "</g>" &
+                      "<path fill='url(#pj)' d='M0 0Z' visibility='hidden'><set attributeName='visibility' to='visible' begin='0.9s'/>" &
+                      "<animate attributeName='d' calcMode='discrete' begin='0.9s' dur='1.1s' fill='freeze' values='M0 0L25 -70A74 74 0 1 1 -25 -70Z;M0 0L48 -57A74 74 0 1 1 -48 -57Z;M0 0L64 -37A74 74 0 1 1 -64 -37Z;M0 0L73 -13A74 74 0 1 1 -73 -13Z;M0 0L73 13A74 74 0 0 1 -73 13Z;M0 0L64 37A74 74 0 0 1 -64 37Z;M0 0L48 57A74 74 0 0 1 -48 57Z;M0 0L31 67A74 74 0 0 1 -31 67Z;M0 0L15 72A74 74 0 0 1 -15 72Z;M0 0L5 74A74 74 0 0 1 -5 74Z;M0 0Z'/></path>" &
+                      "<g stroke='#FFE600' stroke-width='12' stroke-linecap='round' opacity='0'><animate attributeName='opacity' values='0;1;0' begin='2s' dur='0.3s' fill='freeze'/>" &
+                      "<path d='M0 -40V-80M0 40V80M-40 0H-80M40 0H80M28 28L56 56M-28 28L-56 56M28 -28L56 -56M-28 -28L-56 -56'/></g></g>",
+                      // jeu, pause, READY! ou fin de niveau
+                      If(pmEtat = "jeu" && Abs(pmPac.x * 100 + 50 - pmPac.ax) <= 100,
+                          "<g><animateMotion dur='" & pmDuree & "ms' fill='freeze' path='M" & pmPac.ax & " " & pmPac.ay & " L" & (pmPac.x * 100 + 50) & " " & (pmPac.y * 100 + 50) & "'/>",
+                          "<g transform='translate(" & (pmPac.x * 100 + 50) & " " & (pmPac.y * 100 + 50) & ")'>") &
+                      "<circle r='96' fill='#FFE600' opacity='.32' filter='url(#halo)'/>" &
+                      "<g transform='rotate(" & Switch(pmPac.dir, "G", 180, "H", 270, "B", 90, 0) & ")'><path fill='url(#pj)' d='M0 0L69 -28A74 74 0 1 0 69 28Z'>" &
+                      If(pmPac.bouge && pmEtat = "jeu",
+                          "<animate attributeName='d' dur='" & pmDuree & "ms' fill='freeze' values='" &
+                          If(Mod(pmTick, 2) = 0, "M0 0L55 -50A74 74 0 1 0 55 50Z;M0 0L69 -28A74 74 0 1 0 69 28Z;M0 0L74 -4A74 74 0 1 0 74 4Z", "M0 0L74 -4A74 74 0 1 0 74 4Z;M0 0L69 -28A74 74 0 1 0 69 28Z;M0 0L55 -50A74 74 0 1 0 55 50Z") & "'/>",
+                          "") &
+                      "</path></g>" & "</g>"
+                  ) &
+                  "<!--" & pmTick & "--></svg>"
+              )
+            Width: =644
+            X: =361
+            Y: =27
+      - imgEffetsPM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =713
+            Image: |-
+              =// Points gagnés (fantôme ou fruit) : le nombre monte et s'efface en 1,2 s
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2800 3100'>" &
+                  If(pmEffet.n > 0,
+                      "<!--" & pmEffet.n & "--><g transform='translate(" & pmEffet.x & " " & pmEffet.y & ")'><g opacity='0'>" &
+                      "<animateTransform attributeName='transform' type='translate' values='0 0;0 -150' dur='1.2s' fill='freeze'/>" &
+                      "<animate attributeName='opacity' values='0;1;1;0' keyTimes='0;0.1;0.7;1' dur='1.2s' fill='freeze'/>" &
+                      "<text y='34' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-weight='700' font-size='100' fill='" & pmEffet.couleur & "' stroke='#0F043C' stroke-width='16' paint-order='stroke'>" & pmEffet.texte & "</text></g></g>",
+                      "") &
+                  "</svg>"
+              )
+            Width: =644
+            X: =361
+            Y: =27
+      - imgMessagePM:
+          Control: Image@2.2.3
+          Properties:
+            Height: =713
+            Image: |-
+              =// Messages au centre du labyrinthe : READY!, PAUSE, niveau terminé
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2800 3100'>" &
+                  Switch(pmEtat,
+                      "pret",
+                          "<text x='1400' y='1790' text-anchor='middle' font-family='Arial Black, Segoe UI Black, Century Gothic, sans-serif' font-weight='900' font-size='118' letter-spacing='10' fill='#FFE600' stroke='#2121DE' stroke-width='14' paint-order='stroke'>READY!" &
+                          "<animate attributeName='opacity' values='1;.35;1' dur='0.8s' repeatCount='indefinite'/></text>" &
+                          "<text x='1400' y='1925' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-weight='700' font-size='62' letter-spacing='10' fill='#FFFFFF' opacity='.9'>NIVEAU " & pmNiveau & "</text>",
+                      "pause",
+                          "<rect x='240' y='1260' width='2320' height='600' rx='70' fill='#0F043C' fill-opacity='.9' stroke='#D32E33' stroke-width='8'/>" &
+                          "<text x='1400' y='1560' text-anchor='middle' font-family='Arial Black, Segoe UI Black, Century Gothic, sans-serif' font-weight='900' font-size='170' letter-spacing='24' fill='#FFFFFF'>PAUSE" &
+                          "<animate attributeName='opacity' values='1;.5;1' dur='1.6s' repeatCount='indefinite'/></text>" &
+                          "<text x='1400' y='1720' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='64' fill='#B9AEE8'>Touche 5 ou bouton central pour reprendre</text>",
+                      "niveau",
+                          "<g opacity='0'><animate attributeName='opacity' from='0' to='1' begin='1.2s' dur='0.4s' fill='freeze'/>" &
+                          "<rect x='240' y='1270' width='2320' height='560' rx='70' fill='#0F043C' fill-opacity='.9' stroke='#29E299' stroke-width='8'/>" &
+                          "<text x='1400' y='1530' text-anchor='middle' font-family='Arial Black, Segoe UI Black, Century Gothic, sans-serif' font-weight='900' font-size='130' fill='#29E299'>NIVEAU " & pmNiveau & " RÉUSSI !</text>" &
+                          "<text x='1400' y='1700' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='70' fill='#FFFFFF'>Bravo ! Le niveau suivant arrive...</text></g>",
+                      "") &
+                  "</svg>"
+              )
+            Visible: =pmEtat in ["pret", "pause", "niveau"]
+            Width: =644
+            X: =361
+            Y: =27
+      - imgTitrePM:
+          Control: Image@2.2.3
+          Properties:
+            AccessibleLabel: ="Écran titre PAC-MAN MOCA EDITION"
+            Height: =713
+            Image: |-
+              =// Écran titre : présentation des fantômes puis mini-poursuite animée
+              "data:image/svg+xml;utf8," & EncodeUrl("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 644 713'><defs><linearGradient id='jy' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#FFF6A0'/><stop offset='.5' stop-color='#FFE600'/><stop offset='1' stop-color='#F5A800'/></linearGradient><radialGradient id='spot' cx='.5' cy='.2' r='.7'><stop offset='0' stop-color='#3A1BB0' stop-opacity='.55'/><stop offset='1' stop-color='#3A1BB0' stop-opacity='0'/></radialGradient><filter id='halo' x='-60%' y='-60%' width='220%' height='220%'><feGaussianBlur stdDeviation='16'/></filter><filter id='glow6' x='-20%' y='-40%' width='140%' height='180%'><feGaussianBlur stdDeviation='6'/></filter><radialGradient id='volume' cx='.35' cy='.25' r='.8'><stop offset='0' stop-color='#FFFFFF' stop-opacity='.45'/><stop offset='.45' stop-color='#FFFFFF' stop-opacity='0'/><stop offset='1' stop-color='#000000' stop-opacity='.25'/></radialGradient><radialGradient id='pj' cx='.4' cy='.35' r='.75'><stop offset='0' stop-color='#FFFBB0'/><stop offset='.55' stop-color='#FFEB00'/><stop offset='1' stop-color='#F2B800'/></radialGradient><path id='ca' d='M-74 72L-74 -4C-74 -50 -42 -80 0 -80C42 -80 74 -50 74 -4L74 72Q62 96 49 72Q37 50 25 72Q12 96 0 72Q-12 50 -25 72Q-37 96 -49 72Q-62 50 -74 72Z'/><g id='blancs'><ellipse cx='-28' cy='-20' rx='21' ry='26' fill='#FFFFFF'/><ellipse cx='28' cy='-20' rx='21' ry='26' fill='#FFFFFF'/></g><g id='vpeur' fill='#FFC9A8' stroke='#FFC9A8'><circle cx='-24' cy='-18' r='10' stroke='none'/><circle cx='24' cy='-18' r='10' stroke='none'/><path d='M-50 34L-36 22L-22 34L-8 22L6 34L20 22L34 34L48 22' fill='none' stroke-width='8' stroke-linecap='round' stroke-linejoin='round'/></g></defs><rect x='0' y='0' width='644' height='713' rx='20' fill='#0A0230' opacity='.94'/><rect x='0' y='0' width='644' height='713' rx='20' fill='url(#spot)'/><g><animateTransform attributeName='transform' type='translate' values='0 0;0 -5;0 0' dur='3s' repeatCount='indefinite'/><text x='322' y='118' text-anchor='middle' font-family='Arial Black, Segoe UI Black, Century Gothic, sans-serif' font-size='86' font-weight='900' fill='#2121DE' opacity='.6' filter='url(#glow6)'>PAC-MAN</text><text x='322' y='118' text-anchor='middle' font-family='Arial Black, Segoe UI Black, Century Gothic, sans-serif' font-size='86' font-weight='900' fill='url(#jy)' stroke='#2121DE' stroke-width='9' paint-order='stroke' stroke-linejoin='round'>PAC-MAN</text></g><rect x='222' y='136' width='200' height='30' rx='15' fill='#D32E33'/><text x='322' y='157' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='15' font-weight='700' letter-spacing='5' fill='#FFFFFF'>MOCA EDITION</text><text x='322' y='212' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='14' font-weight='700' letter-spacing='4' fill='#FFFFFF' opacity='.9'>PERSONNAGE  /  SURNOM</text><g opacity='0'><animate attributeName='opacity' from='0' to='1' begin='0.4s' dur='0.4s' fill='freeze'/><g transform='translate(170 252) scale(.25)'><circle r='92' fill='#FF0000' opacity='.35' filter='url(#halo)'/><use href='#ca' fill='#FF0000'/><use href='#ca' fill='url(#volume)'/><use href='#blancs'/><circle cx='-19' cy='-20' r='12' fill='#1F2BD6'/><circle cx='37' cy='-20' r='12' fill='#1F2BD6'/></g><text x='212' y='259' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='19' font-weight='700' letter-spacing='2' fill='#FF0000'>- SHADOW</text><text x='392' y='259' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='19' font-weight='700' letter-spacing='2' fill='#FF0000'>&quot;BLINKY&quot;</text></g><g opacity='0'><animate attributeName='opacity' from='0' to='1' begin='1.1s' dur='0.4s' fill='freeze'/><g transform='translate(170 300) scale(.25)'><circle r='92' fill='#FFB8FF' opacity='.35' filter='url(#halo)'/><use href='#ca' fill='#FFB8FF'/><use href='#ca' fill='url(#volume)'/><use href='#blancs'/><circle cx='-19' cy='-20' r='12' fill='#1F2BD6'/><circle cx='37' cy='-20' r='12' fill='#1F2BD6'/></g><text x='212' y='307' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='19' font-weight='700' letter-spacing='2' fill='#FFB8FF'>- SPEEDY</text><text x='392' y='307' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='19' font-weight='700' letter-spacing='2' fill='#FFB8FF'>&quot;PINKY&quot;</text></g><g opacity='0'><animate attributeName='opacity' from='0' to='1' begin='1.8s' dur='0.4s' fill='freeze'/><g transform='translate(170 348) scale(.25)'><circle r='92' fill='#00FFFF' opacity='.35' filter='url(#halo)'/><use href='#ca' fill='#00FFFF'/><use href='#ca' fill='url(#volume)'/><use href='#blancs'/><circle cx='-19' cy='-20' r='12' fill='#1F2BD6'/><circle cx='37' cy='-20' r='12' fill='#1F2BD6'/></g><text x='212' y='355' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='19' font-weight='700' letter-spacing='2' fill='#00FFFF'>- BASHFUL</text><text x='392' y='355' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='19' font-weight='700' letter-spacing='2' fill='#00FFFF'>&quot;INKY&quot;</text></g><g opacity='0'><animate attributeName='opacity' from='0' to='1' begin='2.5s' dur='0.4s' fill='freeze'/><g transform='translate(170 396) scale(.25)'><circle r='92' fill='#FFB852' opacity='.35' filter='url(#halo)'/><use href='#ca' fill='#FFB852'/><use href='#ca' fill='url(#volume)'/><use href='#blancs'/><circle cx='-19' cy='-20' r='12' fill='#1F2BD6'/><circle cx='37' cy='-20' r='12' fill='#1F2BD6'/></g><text x='212' y='403' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='19' font-weight='700' letter-spacing='2' fill='#FFB852'>- POKEY</text><text x='392' y='403' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='19' font-weight='700' letter-spacing='2' fill='#FFB852'>&quot;CLYDE&quot;</text></g><g opacity='0'><animate attributeName='opacity' from='0' to='1' begin='3.2s' dur='0.4s' fill='freeze'/><circle cx='250' cy='452' r='5' fill='#FFE9C9'/><text x='266' y='458' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='16' font-weight='700' fill='#FFFFFF'>10 PTS</text><circle cx='362' cy='452' r='10' fill='#FF5A5F'><animate attributeName='r' values='8;11;8' dur='0.9s' repeatCount='indefinite'/></circle><text x='380' y='458' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='16' font-weight='700' fill='#FFFFFF'>50 PTS</text></g><g opacity='0'><animate attributeName='opacity' from='0' to='1' begin='3.6s' dur='0.4s' fill='freeze'/><line x1='30' y1='520' x2='614' y2='520' stroke='#3182FF' stroke-opacity='.25' stroke-width='2' stroke-dasharray='2 10' stroke-linecap='round'/><circle cx='52' cy='520' r='9' fill='#FF5A5F'><animate attributeName='opacity' values='1;1;0;0' keyTimes='0;0.42;0.43;1' dur='9s' repeatCount='indefinite' calcMode='discrete'/></circle><g><animateTransform attributeName='transform' type='translate' values='690 520;52 520;700 520' keyTimes='0;0.43;1' dur='9s' repeatCount='indefinite'/><g><animateTransform attributeName='transform' type='scale' values='-0.3 0.3;0.3 0.3' keyTimes='0;0.43' calcMode='discrete' dur='9s' repeatCount='indefinite'/><circle r='95' fill='#FFE600' opacity='.3' filter='url(#halo)'/><path fill='url(#pj)' d='M0 0L55 -50A74 74 0 1 0 55 50Z'><animate attributeName='d' values='M0 0L55 -50A74 74 0 1 0 55 50Z;M0 0L74 -4A74 74 0 1 0 74 4Z;M0 0L55 -50A74 74 0 1 0 55 50Z' dur='0.28s' repeatCount='indefinite'/></path></g></g><g><animateTransform attributeName='transform' type='translate' values='790 520;120 520;760 520' keyTimes='0;0.43;1' dur='9s' repeatCount='indefinite'/><g transform='scale(.3)'><g><animate attributeName='opacity' values='1;0' keyTimes='0;0.43' calcMode='discrete' dur='9s' repeatCount='indefinite'/><circle r='92' fill='#FF0000' opacity='.3' filter='url(#halo)'/><use href='#ca' fill='#FF0000'/><use href='#ca' fill='url(#volume)'/><use href='#blancs'/><circle cx='-37' cy='-20' r='12' fill='#1F2BD6'/><circle cx='19' cy='-20' r='12' fill='#1F2BD6'/></g><g opacity='0'><animate attributeName='opacity' values='0;1' keyTimes='0;0.43' calcMode='discrete' dur='9s' repeatCount='indefinite'/><use href='#ca' fill='#2633FF'/><use href='#ca' fill='url(#volume)'/><use href='#vpeur'/></g></g></g><g><animateTransform attributeName='transform' type='translate' values='846 520;176 520;800 520' keyTimes='0;0.43;1' dur='9s' repeatCount='indefinite'/><g transform='scale(.3)'><g><animate attributeName='opacity' values='1;0' keyTimes='0;0.43' calcMode='discrete' dur='9s' repeatCount='indefinite'/><circle r='92' fill='#FFB8FF' opacity='.3' filter='url(#halo)'/><use href='#ca' fill='#FFB8FF'/><use href='#ca' fill='url(#volume)'/><use href='#blancs'/><circle cx='-37' cy='-20' r='12' fill='#1F2BD6'/><circle cx='19' cy='-20' r='12' fill='#1F2BD6'/></g><g opacity='0'><animate attributeName='opacity' values='0;1' keyTimes='0;0.43' calcMode='discrete' dur='9s' repeatCount='indefinite'/><use href='#ca' fill='#2633FF'/><use href='#ca' fill='url(#volume)'/><use href='#vpeur'/></g></g></g><g><animateTransform attributeName='transform' type='translate' values='902 520;232 520;840 520' keyTimes='0;0.43;1' dur='9s' repeatCount='indefinite'/><g transform='scale(.3)'><g><animate attributeName='opacity' values='1;0' keyTimes='0;0.43' calcMode='discrete' dur='9s' repeatCount='indefinite'/><circle r='92' fill='#00FFFF' opacity='.3' filter='url(#halo)'/><use href='#ca' fill='#00FFFF'/><use href='#ca' fill='url(#volume)'/><use href='#blancs'/><circle cx='-37' cy='-20' r='12' fill='#1F2BD6'/><circle cx='19' cy='-20' r='12' fill='#1F2BD6'/></g><g opacity='0'><animate attributeName='opacity' values='0;1' keyTimes='0;0.43' calcMode='discrete' dur='9s' repeatCount='indefinite'/><use href='#ca' fill='#2633FF'/><use href='#ca' fill='url(#volume)'/><use href='#vpeur'/></g></g></g><g><animateTransform attributeName='transform' type='translate' values='958 520;288 520;880 520' keyTimes='0;0.43;1' dur='9s' repeatCount='indefinite'/><g transform='scale(.3)'><g><animate attributeName='opacity' values='1;0' keyTimes='0;0.43' calcMode='discrete' dur='9s' repeatCount='indefinite'/><circle r='92' fill='#FFB852' opacity='.3' filter='url(#halo)'/><use href='#ca' fill='#FFB852'/><use href='#ca' fill='url(#volume)'/><use href='#blancs'/><circle cx='-37' cy='-20' r='12' fill='#1F2BD6'/><circle cx='19' cy='-20' r='12' fill='#1F2BD6'/></g><g opacity='0'><animate attributeName='opacity' values='0;1' keyTimes='0;0.43' calcMode='discrete' dur='9s' repeatCount='indefinite'/><use href='#ca' fill='#2633FF'/><use href='#ca' fill='url(#volume)'/><use href='#vpeur'/></g></g></g></g><text x='322' y='690' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='13' letter-spacing='1.5' fill='#FFFFFF'>Bouton JOUER, touche 5 ou bouton central de la manette<animate attributeName='opacity' values='1;.35;1' dur='1.6s' repeatCount='indefinite'/></text></svg>")
+            Visible: =pmEtat = "titre" || IsBlank(pmEtat)
+            Width: =644
+            X: =361
+            Y: =27
+      - btnJouerPM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =RGBA(255, 255, 255, 0.35)
+            BorderThickness: =1
+            Color: =RGBA(255, 255, 255, 1)
+            DisabledBorderColor: =RGBA(255, 255, 255, 0.1)
+            DisabledColor: =RGBA(255, 255, 255, 0.35)
+            DisabledFill: =RGBA(255, 255, 255, 0.04)
+            Fill: =RGBA(211, 46, 51, 1)
+            FocusedBorderColor: =RGBA(255, 255, 255, 0.8)
+            FocusedBorderThickness: =2
+            Font: ="Century Gothic, Segoe UI, Arial, sans-serif"
+            FontWeight: =FontWeight.Bold
+            Height: =58
+            HoverBorderColor: =RGBA(255, 255, 255, 0.35)
+            HoverColor: =RGBA(255, 255, 255, 1)
+            HoverFill: =RGBA(234, 70, 75, 1)
+            OnSelect: |-
+              =// Lance la partie
+              Select(btnNouvellePartiePM)
+            PressedBorderColor: =RGBA(255, 255, 255, 0.35)
+            PressedColor: =RGBA(255, 255, 255, 1)
+            PressedFill: =RGBA(234, 70, 75, 1)
+            RadiusBottomLeft: =29
+            RadiusBottomRight: =29
+            RadiusTopLeft: =29
+            RadiusTopRight: =29
+            Size: =18
+            Text: ="▶  JOUER"
+            Visible: =pmEtat = "titre" || IsBlank(pmEtat)
+            Width: =240
+            X: =563
+            Y: =622
+      - imgFinPM:
+          Control: Image@2.2.3
+          Properties:
+            AccessibleLabel: ="Fin de partie"
+            Height: =713
+            Image: |-
+              =// Écran GAME OVER avec le score de la partie
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 644 713'>" &
+                  "<defs><filter id='g' x='-30%' y='-60%' width='160%' height='220%'><feGaussianBlur stdDeviation='9'/></filter></defs>" &
+                  "<rect width='644' height='713' rx='20' fill='#06011C' opacity='.78'/>" &
+                  "<rect x='62' y='196' width='520' height='344' rx='28' fill='#120650' stroke='#D32E33' stroke-width='3'/>" &
+                  "<text x='322' y='282' text-anchor='middle' font-family='Arial Black, Segoe UI Black, Century Gothic, sans-serif' font-weight='900' font-size='62' letter-spacing='6' fill='#FF3040' filter='url(#g)'>GAME OVER</text>" &
+                  "<text x='322' y='282' text-anchor='middle' font-family='Arial Black, Segoe UI Black, Century Gothic, sans-serif' font-weight='900' font-size='62' letter-spacing='6' fill='#FF5A5F'>GAME OVER" &
+                  "<animate attributeName='opacity' values='1;1;.4;1;1;.6;1' dur='2.4s' repeatCount='indefinite'/></text>" &
+                  "<text x='322' y='334' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='13' font-weight='700' letter-spacing='3' fill='#B9AEE8'>SCORE FINAL</text>" &
+                  "<text x='322' y='376' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='40' font-weight='700' fill='#FFFFFF'>" & pmScore & "</text>" &
+                  "<text x='322' y='412' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='14' fill='" & If(pmScore >= pmMeilleur && pmScore > 0, "#29E299", "#B9AEE8") & "'>" &
+                  If(pmScore >= pmMeilleur && pmScore > 0, "NOUVEAU RECORD !", "Meilleur score : " & pmMeilleur) & "</text>" &
+                  "<text x='322' y='526' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='12' fill='#FFFFFF' opacity='.6'>ou touche 5 du pavé numérique</text>" &
+                  "</svg>"
+              )
+            Visible: =pmEtat = "fin"
+            Width: =644
+            X: =361
+            Y: =27
+      - btnRejouerPM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =RGBA(255, 255, 255, 0.35)
+            BorderThickness: =1
+            Color: =RGBA(255, 255, 255, 1)
+            DisabledBorderColor: =RGBA(255, 255, 255, 0.1)
+            DisabledColor: =RGBA(255, 255, 255, 0.35)
+            DisabledFill: =RGBA(255, 255, 255, 0.04)
+            Fill: =RGBA(211, 46, 51, 1)
+            FocusedBorderColor: =RGBA(255, 255, 255, 0.8)
+            FocusedBorderThickness: =2
+            Font: ="Century Gothic, Segoe UI, Arial, sans-serif"
+            FontWeight: =FontWeight.Bold
+            Height: =58
+            HoverBorderColor: =RGBA(255, 255, 255, 0.35)
+            HoverColor: =RGBA(255, 255, 255, 1)
+            HoverFill: =RGBA(234, 70, 75, 1)
+            OnSelect: |-
+              =// Relance une partie
+              Select(btnNouvellePartiePM)
+            PressedBorderColor: =RGBA(255, 255, 255, 0.35)
+            PressedColor: =RGBA(255, 255, 255, 1)
+            PressedFill: =RGBA(234, 70, 75, 1)
+            RadiusBottomLeft: =29
+            RadiusBottomRight: =29
+            RadiusTopLeft: =29
+            RadiusTopRight: =29
+            Size: =18
+            Text: ="↻  REJOUER"
+            Visible: =pmEtat = "fin"
+            Width: =240
+            X: =563
+            Y: =482
+      - imgPadPM:
+          Control: Image@2.2.3
+          Properties:
+            AccessibleLabel: ="Manette circulaire"
+            Height: =280
+            Image: |-
+              =// Manette circulaire : le quartier de la direction demandée s'allume en rouge MOCA.
+              // Les 4 boutons transparents posés dessus (btnHautPM, btnBasPM, btnGauchePM, btnDroitePM) font le travail.
+              "data:image/svg+xml;utf8," & EncodeUrl(
+                  "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 280 280'>" & "<defs><radialGradient id='socle' cx='.5' cy='.4' r='.65'><stop offset='0' stop-color='#2A1880'/><stop offset='1' stop-color='#120552'/></radialGradient><linearGradient id='anneau' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='#D32E33'/><stop offset='.5' stop-color='#B311EC'/><stop offset='1' stop-color='#3182FF'/></linearGradient><linearGradient id='off' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#3D2C93'/><stop offset='1' stop-color='#241568'/></linearGradient><linearGradient id='on' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#FF5A5F'/><stop offset='1' stop-color='#B3171C'/></linearGradient><radialGradient id='centre' cx='.5' cy='.35' r='.7'><stop offset='0' stop-color='#4A3AA8'/><stop offset='1' stop-color='#1B0E5C'/></radialGradient><filter id='lueur' x='-30%' y='-30%' width='160%' height='160%'><feGaussianBlur stdDeviation='6'/></filter></defs><circle cx='140' cy='140' r='136' fill='url(#socle)' stroke='url(#anneau)' stroke-width='4'/><circle cx='140' cy='140' r='131' fill='none' stroke='#FFFFFF' stroke-opacity='.08' stroke-width='2'/>" &
+                  "<path d='" & Switch(pmDirVoulue, "H", "M56.0 43.4A128 128 0 0 1 224.0 43.4L174.1 100.8A52 52 0 0 0 105.9 100.8Z", "B", "M224.0 236.6A128 128 0 0 1 56.0 236.6L105.9 179.2A52 52 0 0 0 174.1 179.2Z", "G", "M43.4 224.0A128 128 0 0 1 43.4 56.0L100.8 105.9A52 52 0 0 0 100.8 174.1Z", "M236.6 56.0A128 128 0 0 1 236.6 224.0L179.2 174.1A52 52 0 0 0 179.2 105.9Z") & "' fill='#FF3B42' opacity='.75' filter='url(#lueur)'/>" &
+                  "<path d='" & "M56.0 43.4A128 128 0 0 1 224.0 43.4L174.1 100.8A52 52 0 0 0 105.9 100.8Z" & "' fill='" & If(pmDirVoulue = "H", "url(#on)", "url(#off)") & "' stroke='#FFFFFF' stroke-opacity='.14'/>" &
+                  "<path d='" & "M224.0 236.6A128 128 0 0 1 56.0 236.6L105.9 179.2A52 52 0 0 0 174.1 179.2Z" & "' fill='" & If(pmDirVoulue = "B", "url(#on)", "url(#off)") & "' stroke='#FFFFFF' stroke-opacity='.14'/>" &
+                  "<path d='" & "M43.4 224.0A128 128 0 0 1 43.4 56.0L100.8 105.9A52 52 0 0 0 100.8 174.1Z" & "' fill='" & If(pmDirVoulue = "G", "url(#on)", "url(#off)") & "' stroke='#FFFFFF' stroke-opacity='.14'/>" &
+                  "<path d='" & "M236.6 56.0A128 128 0 0 1 236.6 224.0L179.2 174.1A52 52 0 0 0 179.2 105.9Z" & "' fill='" & If(pmDirVoulue = "D", "url(#on)", "url(#off)") & "' stroke='#FFFFFF' stroke-opacity='.14'/>" &
+                  "<path transform='translate(140 72) rotate(0)' d='M-16 8L0 -9L16 8' fill='none' stroke='#FFFFFF' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/><text x='140' y='106' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='13' font-weight='700' fill='#FFFFFF' opacity='.55'>8</text><path transform='translate(140 208) rotate(180)' d='M-16 8L0 -9L16 8' fill='none' stroke='#FFFFFF' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/><text x='140' y='183' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='13' font-weight='700' fill='#FFFFFF' opacity='.55'>2</text><path transform='translate(72 140) rotate(270)' d='M-16 8L0 -9L16 8' fill='none' stroke='#FFFFFF' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/><text x='104' y='145' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='13' font-weight='700' fill='#FFFFFF' opacity='.55'>4</text><path transform='translate(208 140) rotate(90)' d='M-16 8L0 -9L16 8' fill='none' stroke='#FFFFFF' stroke-width='7' stroke-linecap='round' stroke-linejoin='round'/><text x='176' y='145' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='13' font-weight='700' fill='#FFFFFF' opacity='.55'>6</text>" &
+                  // bouton central : pause pendant le jeu, lecture sinon
+                  "<circle cx='140' cy='140' r='44' fill='url(#centre)' stroke='#FFFFFF' stroke-opacity='.3' stroke-width='2'/>" &
+                  If(pmEtat = "jeu",
+                      "<rect x='125' y='122' width='11' height='30' rx='3' fill='#FFFFFF'/><rect x='144' y='122' width='11' height='30' rx='3' fill='#FFFFFF'/>",
+                      "<path d='M130 120L158 137L130 154Z' fill='#FFFFFF' stroke='#FFFFFF' stroke-width='4' stroke-linejoin='round'/>") &
+                  "<text x='140' y='174' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='11' font-weight='700' fill='#FFFFFF' opacity='.6'>5</text>" &
+                  "</svg>"
+              )
+            Width: =280
+            X: =1045
+            Y: =74
+      - btnHautPM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =RGBA(0, 0, 0, 0)
+            BorderThickness: =0
+            Color: =RGBA(0, 0, 0, 0)
+            DisabledColor: =RGBA(0, 0, 0, 0)
+            DisabledFill: =RGBA(0, 0, 0, 0)
+            Fill: =RGBA(0, 0, 0, 0)
+            FocusedBorderThickness: =0
+            Height: =86
+            HoverBorderColor: =RGBA(0, 0, 0, 0)
+            HoverColor: =RGBA(0, 0, 0, 0)
+            HoverFill: =RGBA(0, 0, 0, 0)
+            OnSelect: |-
+              =// Direction demandée : haut (Pac-Man tournera dès que possible)
+              Set(pmDirVoulue, "H");
+              If(pmClavierActif, SetFocus(txtClavierPM))
+            PressedBorderColor: =RGBA(0, 0, 0, 0)
+            PressedColor: =RGBA(0, 0, 0, 0)
+            PressedFill: =RGBA(255, 255, 255, 0.06)
+            RadiusBottomLeft: =12
+            RadiusBottomRight: =12
+            RadiusTopLeft: =12
+            RadiusTopRight: =12
+            Text: |-
+              =// Libellé lu par les lecteurs d'écran (texte transparent : invisible à l'écran)
+              "Haut (touche 8)"
+            Tooltip: ="Haut (touche 8)"
+            Width: =120
+            X: =1125
+            Y: =78
+      - btnBasPM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =RGBA(0, 0, 0, 0)
+            BorderThickness: =0
+            Color: =RGBA(0, 0, 0, 0)
+            DisabledColor: =RGBA(0, 0, 0, 0)
+            DisabledFill: =RGBA(0, 0, 0, 0)
+            Fill: =RGBA(0, 0, 0, 0)
+            FocusedBorderThickness: =0
+            Height: =86
+            HoverBorderColor: =RGBA(0, 0, 0, 0)
+            HoverColor: =RGBA(0, 0, 0, 0)
+            HoverFill: =RGBA(0, 0, 0, 0)
+            OnSelect: |-
+              =// Direction demandée : bas 
+              Set(pmDirVoulue, "B");
+              If(pmClavierActif, SetFocus(txtClavierPM))
+            PressedBorderColor: =RGBA(0, 0, 0, 0)
+            PressedColor: =RGBA(0, 0, 0, 0)
+            PressedFill: =RGBA(255, 255, 255, 0.06)
+            RadiusBottomLeft: =12
+            RadiusBottomRight: =12
+            RadiusTopLeft: =12
+            RadiusTopRight: =12
+            Text: |-
+              =
+              "Bas (touche 2)"
+            Tooltip: ="Bas (touche 2)"
+            Width: =120
+            X: =1125
+            Y: =264
+      - btnGauchePM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =RGBA(0, 0, 0, 0)
+            BorderThickness: =0
+            Color: =RGBA(0, 0, 0, 0)
+            DisabledColor: =RGBA(0, 0, 0, 0)
+            DisabledFill: =RGBA(0, 0, 0, 0)
+            Fill: =RGBA(0, 0, 0, 0)
+            FocusedBorderThickness: =0
+            Height: =120
+            HoverBorderColor: =RGBA(0, 0, 0, 0)
+            HoverColor: =RGBA(0, 0, 0, 0)
+            HoverFill: =RGBA(0, 0, 0, 0)
+            OnSelect: |-
+              =// Direction demandée : gauche 
+              Set(pmDirVoulue, "G");
+              If(pmClavierActif, SetFocus(txtClavierPM))
+            PressedBorderColor: =RGBA(0, 0, 0, 0)
+            PressedColor: =RGBA(0, 0, 0, 0)
+            PressedFill: =RGBA(255, 255, 255, 0.06)
+            RadiusBottomLeft: =12
+            RadiusBottomRight: =12
+            RadiusTopLeft: =12
+            RadiusTopRight: =12
+            Text: |-
+              =
+              "Gauche (touche 4)"
+            Tooltip: ="Gauche (touche 4)"
+            Width: =86
+            X: =1049
+            Y: =154
+      - btnDroitePM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =RGBA(0, 0, 0, 0)
+            BorderThickness: =0
+            Color: =RGBA(0, 0, 0, 0)
+            DisabledColor: =RGBA(0, 0, 0, 0)
+            DisabledFill: =RGBA(0, 0, 0, 0)
+            Fill: =RGBA(0, 0, 0, 0)
+            FocusedBorderThickness: =0
+            Height: =120
+            HoverBorderColor: =RGBA(0, 0, 0, 0)
+            HoverColor: =RGBA(0, 0, 0, 0)
+            HoverFill: =RGBA(0, 0, 0, 0)
+            OnSelect: |-
+              =// Direction demandée : droite 
+              Set(pmDirVoulue, "D");
+              If(pmClavierActif, SetFocus(txtClavierPM))
+            PressedBorderColor: =RGBA(0, 0, 0, 0)
+            PressedColor: =RGBA(0, 0, 0, 0)
+            PressedFill: =RGBA(255, 255, 255, 0.06)
+            RadiusBottomLeft: =12
+            RadiusBottomRight: =12
+            RadiusTopLeft: =12
+            RadiusTopRight: =12
+            Text: |-
+              =
+              "Droite (touche 6)"
+            Tooltip: ="Droite (touche 6)"
+            Width: =86
+            X: =1235
+            Y: =154
+      - btnCentrePM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =RGBA(0, 0, 0, 0)
+            BorderThickness: =0
+            Color: =RGBA(0, 0, 0, 0)
+            DisabledColor: =RGBA(0, 0, 0, 0)
+            DisabledFill: =RGBA(0, 0, 0, 0)
+            Fill: =RGBA(0, 0, 0, 0)
+            FocusedBorderThickness: =0
+            Height: =84
+            HoverBorderColor: =RGBA(0, 0, 0, 0)
+            HoverColor: =RGBA(0, 0, 0, 0)
+            HoverFill: =RGBA(0, 0, 0, 0)
+            OnSelect: |-
+              =// Bouton central (= touche 5) : jouer, mettre en pause ou reprendre
+              If(pmEtat in ["titre", "fin"], Select(btnNouvellePartiePM),
+                  pmEtat = "jeu", Set(pmEtat, "pause"),
+                  pmEtat = "pause", Set(pmEtat, "jeu"));
+              If(pmClavierActif, SetFocus(txtClavierPM))
+            PressedBorderColor: =RGBA(0, 0, 0, 0)
+            PressedColor: =RGBA(0, 0, 0, 0)
+            PressedFill: =RGBA(255, 255, 255, 0.06)
+            RadiusBottomLeft: =42
+            RadiusBottomRight: =42
+            RadiusTopLeft: =42
+            RadiusTopRight: =42
+            Text: |-
+              =
+              "Jouer / Pause (touche 5)"
+            Tooltip: ="Jouer / Pause (touche 5)"
+            Width: =84
+            X: =1143
+            Y: =172
+      - lblClavierPM:
+          Control: Label@2.5.1
+          Properties:
+            Align: =Align.Center
+            Color: =RGBA(255, 255, 255, 0.85)
+            Font: ="Century Gothic, Segoe UI, Arial, sans-serif"
+            Height: =48
+            PaddingLeft: =0
+            PaddingRight: =0
+            Size: =10
+            Text: |-
+              ="⌨  Cliquez ici : bordure verte = clavier actif"
+            Width: =273
+            X: =1049
+            Y: =394
+      - txtClavierPM:
+          Control: Classic/TextInput@2.3.2
+          Properties:
+            AccessibleLabel: |-
+              ="Zone clavier du jeu : pavé numérique 8 4 6 2, 5 pour pause"
+            BorderColor: =RGBA(255, 255, 255, 0.25)
+            BorderThickness: =1
+            Color: =RGBA(0, 0, 0, 0)
+            Default: =""
+            Fill: =RGBA(255, 255, 255, 0.05)
+            FocusedBorderColor: =RGBA(41, 226, 153, 1)
+            FocusedBorderThickness: =3
+            Font: ="Century Gothic, Segoe UI, Arial, sans-serif"
+            Height: =48
+            HoverBorderColor: =RGBA(255, 255, 255, 0.5)
+            HoverColor: =RGBA(0, 0, 0, 0)
+            HoverFill: =RGBA(255, 255, 255, 0.1)
+            PressedBorderColor: =RGBA(41, 226, 153, 1)
+            PressedColor: =RGBA(0, 0, 0, 0)
+            PressedFill: =RGBA(255, 255, 255, 0.1)
+            RadiusBottomLeft: =24
+            RadiusBottomRight: =24
+            RadiusTopLeft: =24
+            RadiusTopRight: =24
+            Size: =12
+            Tooltip: ="Cliquez ici puis jouez avec le pavé numérique (Verr. Num activé)"
+            Width: =273
+            X: =1049
+            Y: =394
+      - imgTouchesPM:
+          Control: Image@2.2.3
+          Properties:
+            AccessibleLabel: ="Touches du pavé numérique"
+            Image: |-
+              =// Rappel des touches du pavé numérique
+              "data:image/svg+xml;utf8," & EncodeUrl("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 273 100'><defs><linearGradient id='k' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#3B2A8C'/><stop offset='1' stop-color='#22146A'/></linearGradient><linearGradient id='ka' x1='0' y1='0' x2='0' y2='1'><stop offset='0' stop-color='#F0474C'/><stop offset='1' stop-color='#A9181D'/></linearGradient></defs><rect x='8' y='2' width='29' height='29' rx='7' fill='url(#k)' stroke='#FFFFFF' stroke-opacity='.08'/><text x='22.5' y='21' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='11' font-weight='700' fill='#FFFFFF' opacity='.35'>7</text><rect x='40' y='2' width='29' height='29' rx='7' fill='url(#ka)' stroke='#FFFFFF' stroke-opacity='.35'/><text x='54.5' y='15' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' font-weight='700' fill='#FFFFFF' opacity='1'>8</text><text x='54.5' y='27' text-anchor='middle' font-family='Segoe UI Symbol, Segoe UI, Arial' font-size='11' fill='#FFFFFF'>↑</text><rect x='72' y='2' width='29' height='29' rx='7' fill='url(#k)' stroke='#FFFFFF' stroke-opacity='.08'/><text x='86.5' y='21' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='11' font-weight='700' fill='#FFFFFF' opacity='.35'>9</text><rect x='8' y='34' width='29' height='29' rx='7' fill='url(#ka)' stroke='#FFFFFF' stroke-opacity='.35'/><text x='22.5' y='47' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' font-weight='700' fill='#FFFFFF' opacity='1'>4</text><text x='22.5' y='59' text-anchor='middle' font-family='Segoe UI Symbol, Segoe UI, Arial' font-size='11' fill='#FFFFFF'>←</text><rect x='40' y='34' width='29' height='29' rx='7' fill='url(#ka)' stroke='#FFFFFF' stroke-opacity='.35'/><text x='54.5' y='47' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' font-weight='700' fill='#FFFFFF' opacity='1'>5</text><text x='54.5' y='59' text-anchor='middle' font-family='Segoe UI Symbol, Segoe UI, Arial' font-size='9' fill='#FFFFFF'>❚❚</text><rect x='72' y='34' width='29' height='29' rx='7' fill='url(#ka)' stroke='#FFFFFF' stroke-opacity='.35'/><text x='86.5' y='47' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' font-weight='700' fill='#FFFFFF' opacity='1'>6</text><text x='86.5' y='59' text-anchor='middle' font-family='Segoe UI Symbol, Segoe UI, Arial' font-size='11' fill='#FFFFFF'>→</text><rect x='8' y='66' width='29' height='29' rx='7' fill='url(#k)' stroke='#FFFFFF' stroke-opacity='.08'/><text x='22.5' y='85' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='11' font-weight='700' fill='#FFFFFF' opacity='.35'>1</text><rect x='40' y='66' width='29' height='29' rx='7' fill='url(#ka)' stroke='#FFFFFF' stroke-opacity='.35'/><text x='54.5' y='79' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' font-weight='700' fill='#FFFFFF' opacity='1'>2</text><text x='54.5' y='91' text-anchor='middle' font-family='Segoe UI Symbol, Segoe UI, Arial' font-size='11' fill='#FFFFFF'>↓</text><rect x='72' y='66' width='29' height='29' rx='7' fill='url(#k)' stroke='#FFFFFF' stroke-opacity='.08'/><text x='86.5' y='85' text-anchor='middle' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='11' font-weight='700' fill='#FFFFFF' opacity='.35'>3</text><text x='116' y='22' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='11.5' font-weight='700' fill='#FFFFFF'>Pavé numérique</text><text x='116' y='38' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' fill='#B9AEE8'>Verr. Num activé</text><text x='116' y='58' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' fill='#FFFFFF' opacity='.85'>8 ↑  4 ←  6 →  2 ↓</text><text x='116' y='74' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='10' fill='#FFFFFF' opacity='.85'>5 : pause / jouer</text><text x='116' y='92' font-family='Century Gothic, Segoe UI, Arial, sans-serif' font-size='9.5' fill='#B9AEE8'>Bonus : Z Q S D</text></svg>")
+            Width: =273
+            X: =1049
+            Y: =456
+      - btnPausePM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =RGBA(255, 255, 255, 0.25)
+            BorderThickness: =1
+            Color: =RGBA(255, 255, 255, 1)
+            DisabledBorderColor: =RGBA(255, 255, 255, 0.1)
+            DisabledColor: =RGBA(255, 255, 255, 0.35)
+            DisabledFill: =RGBA(255, 255, 255, 0.04)
+            DisplayMode: =If(pmEtat in ["jeu", "pause"], DisplayMode.Edit, DisplayMode.Disabled)
+            Fill: =RGBA(255, 255, 255, 0.08)
+            FocusedBorderColor: =RGBA(255, 255, 255, 0.8)
+            FocusedBorderThickness: =2
+            Font: ="Century Gothic, Segoe UI, Arial, sans-serif"
+            FontWeight: =FontWeight.Bold
+            Height: =50
+            HoverBorderColor: =RGBA(255, 255, 255, 0.25)
+            HoverColor: =RGBA(255, 255, 255, 1)
+            HoverFill: =RGBA(255, 255, 255, 0.16)
+            OnSelect: |-
+              =// Pause / reprise (même rôle que la touche 5)
+              If(pmEtat = "jeu", Set(pmEtat, "pause"), pmEtat = "pause", Set(pmEtat, "jeu"));
+              If(pmClavierActif, SetFocus(txtClavierPM))
+            PressedBorderColor: =RGBA(255, 255, 255, 0.25)
+            PressedColor: =RGBA(255, 255, 255, 1)
+            PressedFill: =RGBA(255, 255, 255, 0.16)
+            RadiusBottomLeft: =25
+            RadiusBottomRight: =25
+            RadiusTopLeft: =25
+            RadiusTopRight: =25
+            Size: =13
+            Text: =If(pmEtat = "pause", "▶  REPRENDRE", "❚❚  PAUSE")
+            Width: =273
+            X: =1049
+            Y: =572
+      - btnNouvellePartiePM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            BorderColor: =RGBA(255, 255, 255, 0.3)
+            BorderThickness: =1
+            Color: =RGBA(255, 255, 255, 1)
+            DisabledBorderColor: =RGBA(255, 255, 255, 0.1)
+            DisabledColor: =RGBA(255, 255, 255, 0.35)
+            DisabledFill: =RGBA(255, 255, 255, 0.04)
+            Fill: =RGBA(211, 46, 51, 1)
+            FocusedBorderColor: =RGBA(255, 255, 255, 0.8)
+            FocusedBorderThickness: =2
+            Font: ="Century Gothic, Segoe UI, Arial, sans-serif"
+            FontWeight: =FontWeight.Bold
+            Height: =50
+            HoverBorderColor: =RGBA(255, 255, 255, 0.3)
+            HoverColor: =RGBA(255, 255, 255, 1)
+            HoverFill: =RGBA(234, 70, 75, 1)
+            OnSelect: |-
+              =// Nouvelle partie (bouton, touche 5, JOUER, REJOUER, bouton central de la manette)
+              Set(pmScore, 0);
+              Set(pmVies, 3);
+              Set(pmNiveau, 1);
+              Set(pmBonusVie, false);
+              Set(pmEtat, "init");
+              Select(btnInitNiveauPM);
+              If(pmClavierActif, SetFocus(txtClavierPM))
+            PressedBorderColor: =RGBA(255, 255, 255, 0.3)
+            PressedColor: =RGBA(255, 255, 255, 1)
+            PressedFill: =RGBA(234, 70, 75, 1)
+            RadiusBottomLeft: =25
+            RadiusBottomRight: =25
+            RadiusTopLeft: =25
+            RadiusTopRight: =25
+            Size: =13
+            Text: ="↻  NOUVELLE PARTIE"
+            Width: =273
+            X: =1049
+            Y: =632
+      - btnInitNiveauPM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =10
+            OnSelect: |-
+              =// ---- Prépare un niveau : toutes les pastilles reviennent ----
+              // pmPastilles = copie de la grille sans les murs ni la porte : "." et "o" disparaissent quand on les mange
+              Set(pmPastilles, Substitute(Substitute(pmGrille, "#", " "), "-", " "));
+              Set(pmReste, CountRows(pmCasesPastilles));
+              Set(pmMangees, 0);
+              // Durée d'un tick (ms) : le jeu accélère avec les niveaux (140 ms au niveau 1, 100 ms minimum)
+              Set(pmDuree, Max(100, 140 - 8 * (pmNiveau - 1)));
+              // Vitesse des fantômes en centièmes de case par tick (Pac-Man avance de 100 = 1 case par tick)
+              Set(pmVitesseFantome, If(pmNiveau = 1, 94, pmNiveau <= 4, 95, 96));
+              // Fruit bonus du niveau : cerise, fraise, orange, pomme, melon, Galaxian, cloche, clé
+              Set(pmTypeFruit, If(pmNiveau <= 2, pmNiveau, pmNiveau <= 12, RoundUp(pmNiveau / 2, 0) + 1, 8));
+              Set(pmFruit, {actif: false, reste: 0, dernier: 0});
+              Select(btnInitManchePM)
+            Text: ="InitNiveau"
+            Visible: =false
+            Width: =10
+      - btnInitManchePM:
+          Control: Classic/Button@2.2.0
+          Properties:
+            Height: =10
+            OnSelect: |-
+              =// ---- Prépare une manche : Pac-Man et les fantômes reprennent leur place ----
+              // Positions en "unités" : 100 unités = 1 case ; le centre de la case (x ; y) = (x*100+50 ; y*100+50)
+              Set(pmPac, {x: 13, y: 23, dir: "G", ax: 1350, ay: 2350, bouge: false});
+              Set(pmDirVoulue, "G");
+              // Les 4 fantômes : x, y = case de départ du trajet en cours, dir = direction, p = avancement vers la case suivante (0 à 99)
+              // rx, ry = position affichée ; ax, ay = position au tick précédent ; vx, vy = virage éventuel (-1 = aucun)
+              // etat : "maison" (attend), "sortie", "actif", "yeux" (mangé), "entree" (rentre à la maison)
+              Set(pmFantomes, Table(
+                  {id: 1, nom: "Blinky", couleur: "#FF0000", etat: "actif", effraye: false, x: 14, y: 11, dir: "G", p: 50, rx: 1400, ry: 1150, ax: 1400, ay: 1150, vx: -1, vy: -1, sortie: 0},
+                  {id: 2, nom: "Pinky", couleur: "#FFB8FF", etat: "maison", effraye: false, x: 13, y: 14, dir: "H", p: 0, rx: 1400, ry: 1450, ax: 1400, ay: 1450, vx: -1, vy: -1, sortie: 1000},
+                  {id: 3, nom: "Inky", couleur: "#00FFFF", etat: "maison", effraye: false, x: 11, y: 14, dir: "H", p: 0, rx: 1200, ry: 1450, ax: 1200, ay: 1450, vx: -1, vy: -1, sortie: 5000},
+                  {id: 4, nom: "Clyde", couleur: "#FFB852", etat: "maison", effraye: false, x: 16, y: 14, dir: "H", p: 0, rx: 1600, ry: 1450, ax: 1600, ay: 1450, vx: -1, vy: -1, sortie: 9000}
+              ));
+              // Alternance dispersion / chasse (comme sur la borne : 7 s, 20 s, 7 s, 20 s, 5 s, 20 s, 5 s puis chasse)
+              Set(pmMode, "dispersion");
+              Set(pmPhase, 0);
+              Set(pmTempsPhase, 0);
+              Set(pmPeur, 0);
+              Set(pmPeurMax, 1);
+              Set(pmCombo, 0);
+              Set(pmGel, 0);
+              Set(pmTempsManche, 0);
+              Set(pmFruit, Patch(pmFruit, {actif: false}));
+              Set(pmCompteur, 0);
+              // Sur l'écran titre on reste sur le titre, sinon on affiche READY!
+              // (écrit sans relire pmEtat dans sa propre affectation : le type de la variable reste évident pour Power Apps)
+              If(pmEtat <> "titre", Set(pmEtat, "pret"))
+            Text: ="InitManche"
+            Visible: =false
+            Width: =10
+      - tmrJeuPM:
+          Control: Timer@2.1.1
+          Properties:
+            AutoStart: =true
+            Duration: =Coalesce(pmDuree, 140)
+            Height: =10
+            OnTimerEnd: |-
+              =// =====================================================================
+              // BOUCLE DE JEU : exécutée à chaque tick (toutes les pmDuree millisecondes)
+              // =====================================================================
+              Set(pmTickGlobal, pmTickGlobal + 1);
+
+              // ---------- 1) Clavier ----------
+              // La zone de saisie txtClavierPM reçoit les touches tapées.
+              // Si son texte s'est allongé depuis le tick précédent, une touche vient d'être tapée : on lit le dernier caractère.
+              // Pavé numérique  : 8 = haut, 2 = bas, 4 = gauche, 6 = droite, 5 = pause / jouer.
+              // autre : Z Q S D (clavier AZERTY) et W A S D (QWERTY).
+              With({n: Len(txtClavierPM.Text), k: Lower(Right(txtClavierPM.Text, 1))},
+                  If(n > pmLenClavier,
+                      If(
+                          k in ["8", "z", "w"], Set(pmDirVoulue, "H"),
+                          k in ["2", "s"], Set(pmDirVoulue, "B"),
+                          k in ["4", "q", "a"], Set(pmDirVoulue, "G"),
+                          k in ["6", "d"], Set(pmDirVoulue, "D"),
+                          k in ["5", "p", " "],
+                              If(pmEtat in ["titre", "fin"], Select(btnNouvellePartiePM),
+                                  pmEtat = "jeu", Set(pmEtat, "pause"),
+                                  pmEtat = "pause", Set(pmEtat, "jeu"))
+                      )
+                  );
+                  Set(pmLenClavier, n);
+                  // ménage : on vide la zone quand elle devient longue (la longueur se recale au tick suivant)
+                  If(n > 60, Reset(txtClavierPM))
+              );
+              // On redonne le focus à la zone clavier environ toutes les secondes
+              If(pmClavierActif && Mod(pmTickGlobal, 8) = 0, SetFocus(txtClavierPM));
+
+              // ---------- 2) Machine à états ----------
+              Switch(pmEtat,
+
+                  // ----- "READY!" pendant 2 secondes -----
+                  "pret",
+                      Set(pmCompteur, pmCompteur + pmDuree);
+                      If(pmCompteur >= 2000, Set(pmEtat, "jeu"); Set(pmCompteur, 0)),
+
+                  // ----- Pac-Man touché : animation, puis vie suivante ou fin de partie -----
+                  "mort",
+                      Set(pmCompteur, pmCompteur + pmDuree);
+                      If(pmCompteur >= 2300,
+                          If(pmVies > 0,
+                              Set(pmEtat, "init");
+                              Select(btnInitManchePM),
+                              Set(pmMeilleur, Max(pmMeilleur, pmScore));
+                              Set(pmEtat, "fin")
+                          )
+                      ),
+
+                  // ----- Niveau terminé : le labyrinthe clignote puis on passe au suivant -----
+                  "niveau",
+                      Set(pmCompteur, pmCompteur + pmDuree);
+                      If(pmCompteur >= 2600,
+                          Set(pmNiveau, pmNiveau + 1);
+                          Set(pmEtat, "init");
+                          Select(btnInitNiveauPM)
+                      ),
+
+                  // ----- Partie en cours -----
+                  "jeu",
+                  If(pmGel > 0,
+                      // courte pause après avoir mangé un fantôme (le score s'affiche)
+                      Set(pmGel, pmGel - 1),
+
+                      Set(pmTick, pmTick + 1);
+                      Set(pmTempsManche, pmTempsManche + pmDuree);
+
+                      // ---------- 3) Pac-Man avance d'une case ----------
+                      // Il prend la direction demandée si la case est libre, sinon il continue tout droit,
+                      // sinon il s'arrête contre le mur..
+                      With(
+                          {
+                              p: pmPac,
+                              vdx: Switch(pmDirVoulue, "G", -1, "D", 1, 0),
+                              vdy: Switch(pmDirVoulue, "H", -1, "B", 1, 0),
+                              cdx: Switch(pmPac.dir, "G", -1, "D", 1, 0),
+                              cdy: Switch(pmPac.dir, "H", -1, "B", 1, 0)
+                          },
+                          With(
+                              {
+                                  okVoulue: !(Mid(pmGrille, (p.y + vdy) * 28 + Mod(p.x + vdx + 28, 28) + 1, 1) in ["#", "-"]),
+                                  okActuelle: !(Mid(pmGrille, (p.y + cdy) * 28 + Mod(p.x + cdx + 28, 28) + 1, 1) in ["#", "-"])
+                              },
+                              With(
+                                  {
+                                      d: If(okVoulue, pmDirVoulue, p.dir),
+                                      dx: If(okVoulue, vdx, cdx),
+                                      dy: If(okVoulue, vdy, cdy),
+                                      ok: okVoulue || okActuelle
+                                  },
+                                  With(
+                                      {nx: If(ok, Mod(p.x + dx + 28, 28), p.x), ny: If(ok, p.y + dy, p.y)},
+                                      Set(pmPac, {
+                                          x: nx, y: ny, dir: d,
+                                          // point de départ de l'animation (pas d'animation quand on traverse le tunnel)
+                                          ax: If(Abs(nx - p.x) > 1, nx * 100 + 50, p.x * 100 + 50),
+                                          ay: p.y * 100 + 50,
+                                          bouge: ok
+                                      })
+                                  )
+                              )
+                          )
+                      );
+
+                      // ---------- 4) Pac-Man mange ce qu'il trouve sur sa case ----------
+                      With({i: pmPac.y * 28 + pmPac.x + 1},
+                          With({c: Mid(pmPastilles, i, 1)},
+                              If(c in [".", "o"],
+                                  Set(pmPastilles, Replace(pmPastilles, i, 1, " "));
+                                  Set(pmScore, pmScore + If(c = "o", 50, 10));
+                                  Set(pmReste, pmReste - 1);
+                                  Set(pmMangees, pmMangees + 1)
+                              );
+                              // Super pastille : les fantômes prennent peur (bleus) et font demi-tour
+                              If(c = "o",
+                                  Set(pmPeurMax, RoundDown(Max(1000, 7000 - 1000 * pmNiveau) / pmDuree, 0));
+                                  Set(pmPeur, pmPeurMax);
+                                  Set(pmCombo, 0);
+                                  Set(pmFantomes, ForAll(pmFantomes As f,
+                                      If(f.etat = "actif", Patch(f, {x: Mod(f.x + Switch(f.dir, "G", -1, "D", 1, 0) + 28, 28), y: f.y + Switch(f.dir, "H", -1, "B", 1, 0), p: 100 - f.p, dir: Switch(f.dir, "G", "D", "D", "G", "H", "B", "H"), effraye: true}),
+                                          f.etat in ["maison", "sortie"], Patch(f, {effraye: true}),
+                                          f)
+                                  ))
+                              )
+                          )
+                      );
+                      // Plus aucune pastille : niveau terminé
+                      If(pmReste <= 0, Set(pmEtat, "niveau"); Set(pmCompteur, 0));
+
+                      If(pmEtat = "jeu",
+                          // ---------- 5) Peur des fantômes / alternance dispersion-chasse ----------
+                          If(pmPeur > 0,
+                              Set(pmPeur, pmPeur - 1);
+                              If(pmPeur = 0, Set(pmFantomes, ForAll(pmFantomes As f, Patch(f, {effraye: false})))),
+                              // (le chronomètre des modes est arrêté pendant la peur, comme sur la borne)
+                              Set(pmTempsPhase, pmTempsPhase + pmDuree);
+                              If(pmTempsPhase >= Switch(pmPhase, 0, 7000, 1, 20000, 2, 7000, 3, 20000, 4, 5000, 5, 20000, 6, 5000, 100000000),
+                                  Set(pmPhase, pmPhase + 1);
+                                  Set(pmTempsPhase, 0);
+                                  Set(pmMode, If(Mod(pmPhase, 2) = 0, "dispersion", "chasse"));
+                                  // à chaque changement de mode, les fantômes actifs font demi-tour
+                                  Set(pmFantomes, ForAll(pmFantomes As f, If(f.etat = "actif", Patch(f, {x: Mod(f.x + Switch(f.dir, "G", -1, "D", 1, 0) + 28, 28), y: f.y + Switch(f.dir, "H", -1, "B", 1, 0), p: 100 - f.p, dir: Switch(f.dir, "G", "D", "D", "G", "H", "B", "H")}), f)))
+                              )
+                          );
+
+                          // ---------- 6) Les 4 fantômes se déplacent ----------
+                          With(
+                              {
+                                  bx: First(pmFantomes).x, by: First(pmFantomes).y,     // Blinky : sert à viser pour Inky
+                                  pdx: Switch(pmPac.dir, "G", -1, "D", 1, 0),
+                                  pdy: Switch(pmPac.dir, "H", -1, "B", 1, 0)
+                              },
+                              Set(pmFantomes, ForAll(pmFantomes As f,
+                                  Switch(f.etat,
+                                      // --- a) dans la maison : il flotte de haut en bas en attendant son tour
+                                      "maison",
+                                          If(pmTempsManche >= f.sortie || (f.id = 3 && pmMangees >= 30) || (f.id = 4 && pmMangees >= 60),
+                                              Patch(f, {etat: "sortie", ax: f.rx, ay: f.ry}),
+                                              Patch(f, {ax: f.rx, ay: f.ry, ry: 1420 + Abs(Mod(pmTick, 8) - 4) * 15})
+                                          ),
+                                      // --- b) il sort : vers le milieu de la maison puis vers le haut, par la porte
+                                      "sortie",
+                                          If(f.rx <> 1400,
+                                              Patch(f, {ax: f.rx, ay: f.ry, rx: f.rx + If(f.rx < 1400, 1, -1) * Min(50, Abs(1400 - f.rx))}),
+                                              f.ry > 1150,
+                                              Patch(f, {ax: f.rx, ay: f.ry, ry: f.ry - Min(50, f.ry - 1150)}),
+                                              // devant la porte : il devient actif et part vers la gauche
+                                              Patch(f, {etat: "actif", x: 14, y: 11, dir: "G", p: 50, ax: f.rx, ay: f.ry, rx: 1400, ry: 1150, vx: -1, vy: -1})
+                                          ),
+                                      // --- c) les yeux rentrent dans la maison, puis le fantôme renaît et ressort
+                                      "entree",
+                                          If(f.rx <> 1400,
+                                              Patch(f, {ax: f.rx, ay: f.ry, rx: f.rx + If(f.rx < 1400, 1, -1) * Min(100, Abs(1400 - f.rx))}),
+                                              f.ry < 1450,
+                                              Patch(f, {ax: f.rx, ay: f.ry, ry: f.ry + Min(100, 1450 - f.ry)}),
+                                              Patch(f, {etat: "sortie", effraye: false, ax: f.rx, ay: f.ry})
+                                          ),
+                                      // --- d) actif (ou yeux) : il avance dans le labyrinthe
+                                      With(
+                                          {
+                                              dx: Switch(f.dir, "G", -1, "D", 1, 0),
+                                              dy: Switch(f.dir, "H", -1, "B", 1, 0),
+                                              // vitesse en centièmes de case par tick
+                                              vit: If(f.etat = "yeux", 100,
+                                                      f.y = 14 && (f.x <= 5 || f.x >= 22), 50,      // ralenti dans le tunnel
+                                                      f.effraye, 60,                                 // effrayé : lent
+                                                      f.id = 1 && pmReste <= 20, 100,               // "Elroy" : Blinky accélère en fin de niveau
+                                                      pmVitesseFantome)
+                                          },
+                                          If(f.p + vit < 100,
+                                              // il n'a pas encore atteint la case suivante : il avance tout droit
+                                              Patch(f, {p: f.p + vit, ax: f.rx, ay: f.ry,
+                                                        rx: f.x * 100 + 50 + dx * (f.p + vit), ry: f.y * 100 + 50 + dy * (f.p + vit),
+                                                        vx: -1, vy: -1}),
+                                              // il arrive au centre d'une nouvelle case : il choisit sa direction
+                                              With({tx: Mod(f.x + dx + 28, 28), ty: f.y + dy, r: f.p + vit - 100},
+                                                  If(f.etat = "yeux" && ty = 11 && (tx = 13 || tx = 14),
+                                                      // les yeux sont devant la porte : ils rentrent dans la maison
+                                                      Patch(f, {etat: "entree", x: tx, y: ty, p: 0, ax: f.rx, ay: f.ry, rx: tx * 100 + 50, ry: 1150, vx: -1, vy: -1}),
+                                                      With(
+                                                          {
+                                                              // case visée : la "personnalité" de chaque fantôme 
+                                                              cible: If(
+                                                                  f.etat = "yeux", {cx: 13, cy: 11},
+                                                                  pmMode = "dispersion", Switch(f.id, 1, {cx: 25, cy: -3}, 2, {cx: 2, cy: -3}, 3, {cx: 27, cy: 31}, {cx: 0, cy: 31}),
+                                                                  // Blinky : fonce droit sur Pac-Man
+                                                                  f.id = 1, {cx: pmPac.x, cy: pmPac.y},
+                                                                  // Pinky : vise 4 cases devant Pac-Man (avec le célèbre décalage quand il monte)
+                                                                  f.id = 2, {cx: pmPac.x + 4 * pdx - If(pmPac.dir = "H", 4, 0), cy: pmPac.y + 4 * pdy},
+                                                                  // Inky : symétrique de Blinky par rapport au point 2 cases devant Pac-Man
+                                                                  f.id = 3, {cx: 2 * (pmPac.x + 2 * pdx - If(pmPac.dir = "H", 2, 0)) - bx, cy: 2 * (pmPac.y + 2 * pdy) - by},
+                                                                  // Clyde : chasse de loin (plus de 8 cases)...
+                                                                  (f.x - pmPac.x) * (f.x - pmPac.x) + (f.y - pmPac.y) * (f.y - pmPac.y) > 64, {cx: pmPac.x, cy: pmPac.y},
+                                                                  // ... et retourne dans son coin quand il est trop près
+                                                                  {cx: 0, cy: 31}
+                                                              ),
+                                                              // directions possibles depuis la nouvelle case : pas de mur, pas de demi-tour
+                                                              options: Filter(
+                                                                  ForAll(
+                                                                      [{d: "H", ddx: 0, ddy: -1, o: 1}, {d: "G", ddx: -1, ddy: 0, o: 2}, {d: "B", ddx: 0, ddy: 1, o: 3}, {d: "D", ddx: 1, ddy: 0, o: 4}] As c,
+                                                                      {d: c.d, o: c.o, nx: Mod(tx + c.ddx + 28, 28), ny: ty + c.ddy}
+                                                                  ),
+                                                                  d <> Switch(f.dir, "G", "D", "D", "G", "H", "B", "H") &&
+                                                                  !(Mid(pmGrille, ny * 28 + nx + 1, 1) in ["#", "-"]) &&
+                                                                  // 4 cases où les fantômes n'ont pas le droit de monter (règle de la borne)
+                                                                  !(d = "H" && f.etat = "actif" && !f.effraye && (ty = 11 || ty = 23) && (tx = 12 || tx = 15))
+                                                              )
+                                                          },
+                                                          With(
+                                                              {
+                                                                  // effrayé : au hasard ; sinon la case la plus proche de la cible
+                                                                  // (à égalité : haut, gauche, bas, droite)
+                                                                  nd: If(IsEmpty(options), Switch(f.dir, "G", "D", "D", "G", "H", "B", "H"),
+                                                                         f.effraye, First(Shuffle(options)).d,
+                                                                         First(Sort(options, ((nx - cible.cx) * (nx - cible.cx) + (ny - cible.cy) * (ny - cible.cy)) * 10 + o)).d)
+                                                              },
+                                                              With({ndx: Switch(nd, "G", -1, "D", 1, 0), ndy: Switch(nd, "H", -1, "B", 1, 0)},
+                                                                  Patch(f, {x: tx, y: ty, dir: nd, p: r, ax: f.rx, ay: f.ry,
+                                                                            rx: tx * 100 + 50 + ndx * r, ry: ty * 100 + 50 + ndy * r,
+                                                                            vx: tx * 100 + 50, vy: ty * 100 + 50})
+                                                              )
+                                                          )
+                                                      )
+                                                  )
+                                              )
+                                          )
+                                      )
+                                  )
+                              ))
+                          );
+
+                          // ---------- 7) Collisions Pac-Man / fantômes ----------
+                          // On compare les positions en fin de tick et à mi-parcours (pour ne pas "se croiser" sans se toucher).
+                          With(
+                              {
+                                  pxC: pmPac.x * 100 + 50, pyC: pmPac.y * 100 + 50,
+                                  pxM: (pmPac.ax + pmPac.x * 100 + 50) / 2, pyM: (pmPac.ay + pmPac.y * 100 + 50) / 2
+                              },
+                              With(
+                                  {
+                                      touches: Filter(pmFantomes As f,
+                                          f.etat = "actif" &&
+                                          Min(Abs(f.rx - pxC) + Abs(f.ry - pyC),
+                                              Abs((f.rx + f.ax) / 2 - pxM) + Abs((f.ry + f.ay) / 2 - pyM)) < 60)
+                                  },
+                                  If(
+                                      // un fantôme normal attrape Pac-Man : une vie en moins
+                                      CountRows(Filter(touches, !effraye)) > 0,
+                                          Set(pmVies, pmVies - 1);
+                                          Set(pmEtat, "mort");
+                                          Set(pmCompteur, 0),
+                                      // Pac-Man mange les fantômes effrayés : 200, 400, 800 puis 1600 points
+                                      !IsEmpty(touches),
+                                          With({n: CountRows(touches)},
+                                              Set(pmScore, pmScore + 200 * (Power(2, pmCombo + n) - Power(2, pmCombo)));
+                                              Set(pmEffet, {n: pmEffet.n + 1, texte: Text(200 * Power(2, pmCombo + n - 1)), x: First(touches).rx, y: First(touches).ry, couleur: "#54D3FE"});
+                                              Set(pmCombo, pmCombo + n);
+                                              Set(pmGel, 4);
+                                              Set(pmFantomes, ForAll(pmFantomes As f, If(f.id in touches.id, Patch(f, {etat: "yeux", effraye: false}), f)))
+                                          )
+                                  )
+                              )
+                          )
+                      );
+
+                      // ---------- 8) Fruit bonus : il apparaît après 70 puis 170 pastilles, pendant 9 s ----------
+                      If(pmEtat = "jeu",
+                          If(!pmFruit.actif && (pmMangees = 70 || pmMangees = 170) && pmFruit.dernier <> pmMangees,
+                              Set(pmFruit, {actif: true, reste: RoundDown(9500 / pmDuree, 0), dernier: pmMangees})
+                          );
+                          If(pmFruit.actif,
+                              If(pmPac.y = 17 && (pmPac.x = 13 || pmPac.x = 14),
+                                  // Pac-Man mange le fruit
+                                  With({pts: LookUp(pmFruits, n = pmTypeFruit).pts},
+                                      Set(pmScore, pmScore + pts);
+                                      Set(pmEffet, {n: pmEffet.n + 1, texte: Text(pts), x: 1400, y: 1750, couleur: "#FA4DB2"})
+                                  );
+                                  Set(pmFruit, Patch(pmFruit, {actif: false})),
+                                  pmFruit.reste <= 1,
+                                  Set(pmFruit, Patch(pmFruit, {actif: false})),
+                                  Set(pmFruit, Patch(pmFruit, {reste: pmFruit.reste - 1}))
+                              )
+                          )
+                      );
+                      // ---------- 9) Vie bonus à 10 000 points ----------
+                      If(!pmBonusVie && pmScore >= 10000, Set(pmVies, pmVies + 1); Set(pmBonusVie, true))
+                  )
+              )
+            Repeat: =true
+            Start: =true
+            Visible: =false
+            Width: =10
