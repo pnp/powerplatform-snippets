@@ -36,7 +36,7 @@
       {
         "type": "image",
         "order": 100,
-        "url": "https://raw.githubusercontent.com/pnp/powerplatform-snippets/main/power-apps/pacman/assets/pacman.png",
+        "url": "https://github.com/SteveBourdin/powerplatform-snippets/blob/2d88d4ee35c5fd735c543ef7778d32278e07ec15/power-apps/pac-man/assets/pac-man.gif",
         "alt": "Preview PNG"
       }
     ],
