@@ -815,7 +815,7 @@ ComponentDefinitions:
                             Control: Image@2.2.3
                             Properties:
                               BorderColor: =RGBA(0, 18, 107, 1)
-                              Fill: =ColorValue(ThisItem.'data-ADB4D7A662F548B49FAC2B986E348A1BColor')
+                              Fill: =ColorValue(ThisItem.Color)
                               Height: =Parent.TemplateHeight*3/4
                               Image: =ThisItem.Value
                               ImagePosition: =ImagePosition.Fill
