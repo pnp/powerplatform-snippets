@@ -11,7 +11,7 @@
     "longDescription": [
       "A responsive multi-purpose input component supporting text, comments, choices, code snippets, and image uploads.."
     ],
-    "url": "https://github.com/pnp/powerplatform-snippets/tree/main/power-apps/chip-picker/",
+    "url": "https://github.com/pnp/powerplatform-snippets/tree/main/power-apps/adaptive-input",
     "products": [
       "Power Platform",
       "Power Apps",
@@ -36,7 +36,7 @@
       {
         "type": "image",
         "order": 100,
-        "url": "https://github.com/SteveBourdin/powerplatform-snippets/blob/f61dce10acecaab221e16ff2339daba58b8dccf3/power-apps/adaptive-input/assets/adaptive-input.png",
+        "url": "https://raw.githubusercontent.com/pnp/powerplatform-snippets/main/power-apps/adaptive-input/assets/adaptive-input.png",
         "alt": "Preview PNG"
       }
     ],
