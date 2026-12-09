@@ -1,0 +1,51 @@
+[
+  {
+    "$schema": "https://developer.microsoft.com/en-us/json-schemas/pnp/samples/v1.0/metadata-schema.json",
+    "name": "pnp-powerplatform-snippets-pacman",
+    "version": "1.0.0.0",
+    "source": "pnp",
+    "creationDateTime": "2026-12-09T00:00:00.000Z",
+    "updateDateTime": "2026-12-09T00:00:00.000Z",
+    "title": "Pac-Man",
+    "shortDescription": "A PAC MAN simulation game",
+    "longDescription": [
+      "A PAC MAN simulation game"
+    ],
+    "url": "https://github.com/pnp/powerplatform-snippets/tree/main/power-apps/pac-man/",
+    "products": [
+      "Power Platform",
+      "Power Apps",
+      "powerplatform-snippets",
+      "power-apps-snippets"
+    ],
+    "tags": [
+    ],
+    "categories": [
+    ],
+    "metadata": [
+      {
+        "key": "Product",
+        "value": "Power Apps"
+      },
+      {
+        "key": "Type",
+        "value": "Snippet"
+      }
+    ],
+    "thumbnails": [
+      {
+        "type": "image",
+        "order": 100,
+        "url": "https://github.com/SteveBourdin/powerplatform-snippets/blob/d359db78ae28b7381db4cc53ba3e4a52ae6f47a8/power-apps/pac-man/assets/pac-man.gif",
+        "alt": "Preview PNG"
+      }
+    ],
+    "authors": [
+      {
+        "gitHubAccount": "SteveBourdin",
+        "name": "Steve Bourdin",
+        "pictureUrl": "https://github.com/SteveBourdin.png"
+      }
+    ]
+  }
+]
