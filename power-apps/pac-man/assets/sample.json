@@ -11,7 +11,7 @@
     "longDescription": [
       "A PAC MAN simulation game"
     ],
-    "url": "https://github.com/pnp/powerplatform-snippets/tree/main/power-apps/pacman/",
+    "url": "https://github.com/pnp/powerplatform-snippets/tree/main/power-apps/pac-man/",
     "products": [
       "Power Platform",
       "Power Apps",
@@ -36,7 +36,7 @@
       {
         "type": "image",
         "order": 100,
-        "url": "https://raw.githubusercontent.com/pnp/powerplatform-snippets/main/power-apps/pacman/assets/pacman.png",
+        "url": "https://github.com/SteveBourdin/powerplatform-snippets/blob/d359db78ae28b7381db4cc53ba3e4a52ae6f47a8/power-apps/pac-man/assets/pac-man.gif",
         "alt": "Preview PNG"
       }
     ],
