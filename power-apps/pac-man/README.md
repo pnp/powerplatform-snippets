@@ -3,7 +3,7 @@
 This is a PAC MAN simulation game
 
 
-![pac-man](./assets/pac-man.gof)
+![pac-man](./assets/pac-man.gif)
 
 
 ## Authors
