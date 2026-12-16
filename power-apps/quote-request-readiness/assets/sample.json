@@ -1,0 +1,54 @@
+[
+  {
+    "$schema": "https://developer.microsoft.com/en-us/json-schemas/pnp/samples/v1.0/metadata-schema.json",
+    "name": "pnp-powerplatform-snippets-quote-request-readiness",
+    "version": "1.0.0.0",
+    "source": "pnp",
+    "creationDateTime": "2026-12-16T00:00:00.000Z",
+    "updateDateTime": "2026-12-16T00:00:00.000Z",
+    "title": "Validate quote request readiness",
+    "shortDescription": "Use a shared Power Fx formula to explain why a quote request cannot be submitted and enable the submit button when the form is ready.",
+    "longDescription": [
+      "Validate a title, project and site selection, and other required form fields. Return a readiness flag and an explanatory message that a Power Apps canvas app can reuse in a label and on its submit button."
+    ],
+    "url": "https://github.com/pnp/powerplatform-snippets/tree/main/power-apps/quote-request-readiness/",
+    "products": [
+      "Power Platform",
+      "Power Apps",
+      "powerplatform-snippets",
+      "power-apps-snippets",
+      "formula-snippets"
+    ],
+    "tags": [
+      "Power Fx",
+      "Form validation",
+      "Canvas apps"
+    ],
+    "categories": [],
+    "metadata": [
+      {
+        "key": "Product",
+        "value": "Power Apps"
+      },
+      {
+        "key": "Type",
+        "value": "Formula"
+      }
+    ],
+    "thumbnails": [
+      {
+        "type": "image",
+        "order": 100,
+        "url": "https://raw.githubusercontent.com/pnp/powerplatform-snippets/main/power-apps/quote-request-readiness/assets/preview.png",
+        "alt": "Six synthetic quote requests evaluated in the Power Fx interpreter, showing readiness and field-level validation messages"
+      }
+    ],
+    "authors": [
+      {
+        "gitHubAccount": "0DmytroPoliak0",
+        "name": "Dmytro Poliak",
+        "pictureUrl": "https://github.com/0DmytroPoliak0.png"
+      }
+    ]
+  }
+]
